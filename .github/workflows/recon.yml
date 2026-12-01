@@ -14,6 +14,8 @@ name: recon
 #                    part of its companies; rotation starts the second with the ones it missed)
 #   open check       daily from 10:00 UTC, the 1-2 lane: gone jobs leave New/Backlog/Later
 #   best open check  every 3 hours, the 1-2 lane: Best bets and New, so a dead job leaves before you click it
+#   board report     Monday from 04:00 UTC, the first lane run's summary: boards job lists added that week;
+#                    auto-added Tier 2 boards with no US entry-level match in 30 days drop to Tier 3
 # GitHub's schedule below is only a backup: it runs the same gate, which finds the chores claimed.
 # AI judge: after each normal 1-2 run, scores up to 48 unjudged matches from any lane,
 # 6 per Gemini request.

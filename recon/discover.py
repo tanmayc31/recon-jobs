@@ -98,6 +98,29 @@ async def add_found(jobs: list, existing: list[dict], today: str) -> list[dict]:
     return [c for c, good in zip(fresh, ok) if good]
 
 
+KEEP_DAYS = 30   # an auto-added Tier 2 board without a US entry-level match this long drops to Tier 3
+
+
+def board_url(ats: str, slug: str) -> str:
+    if ats == "workday":
+        tenant, wd, site = slug.split("|")
+        return f"https://{tenant}.{wd}.myworkdayjobs.com/{site}"
+    return {"greenhouse": "https://job-boards.greenhouse.io/{}", "lever": "https://jobs.lever.co/{}",
+            "ashby": "https://jobs.ashbyhq.com/{}"}.get(ats, ats + ":{}").format(slug)
+
+
+def weekly(store, t: datetime) -> list[str]:
+    """Once a week (main.run claims it): the boards job lists added in the last 7 days, and the
+    Tier 2 ones that earned nothing in KEEP_DAYS dropped to Tier 3. Lines for the run summary;
+    company names and board links only (CI logs are public, and these are public boards)."""
+    added = store.found_since((t - timedelta(days=7)).isoformat(timespec="seconds"))
+    dropped = store.demote_found((t - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds"))
+    lines = [f"\n📋 Boards added from job lists this week: {len(added) or 'none'}"]
+    lines += [f"   {b['company']} | {board_url(b['ats'], b['slug'])} | Tier {b['tier']}" for b in added]
+    lines.append(f"   Dropped to Tier 3 (no US entry-level match in {KEEP_DAYS} days): {', '.join(dropped) or 'none'}")
+    return lines
+
+
 def key(ats: str, slug: str) -> tuple[str, str]:
     """Dedupe key. Workday's wdN number doesn't identify the board, tenant + site do."""
     if ats == "workday":

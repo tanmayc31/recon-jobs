@@ -8,6 +8,8 @@ backup: by then the chore is usually claimed, and it does nothing.
                        and rotation starts the second with the ones the first missed)
     open check         daily from 10:00 UTC (early morning US): New, Backlog and Later
     best open check    every 3 hours: Best bets and New
+    board report       Monday from 04:00 UTC, the first lane run (claimed in recon.main, not here):
+                       boards job lists added that week; idle auto-added Tier 2 boards drop to Tier 3
 
     python -m recon.chores --lane 1-2     prints key=true/false lines for $GITHUB_OUTPUT
 """

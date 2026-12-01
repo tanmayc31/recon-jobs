@@ -76,3 +76,43 @@ def test_boards_named_wrongly_are_never_added():
                   {"company": "Kroger", "ats": "greenhouse", "slug": "homechef"},
                   {"company": "RLI", "ats": "workday", "slug": "rlicorp|wd1|RLI_Corp_Careers"}], [])
     assert [c["company"] for c in got] == ["RLI"]
+
+
+def test_weekly_report_lists_this_weeks_boards_and_demotes_idle_ones(tmp_path):
+    from datetime import datetime, timezone
+    from recon import discover, main
+    from recon.models import Job
+    from recon.store import Store
+    s = Store(tmp_path / "t.db")
+    s.executemany("INSERT INTO found_boards (company, ats, slug, tier, added_at) VALUES (?, ?, ?, ?, ?)", [
+        ("CHEP", "workday", "brambles|wd5|Brambles_Careers", "2", "2026-11-28T02:33:02+00:00"),   # this week
+        ("Trinzic", "workday", "trinzic|wd115|Trinzic_Careers", "3", "2026-11-28T01:03:13+00:00"),
+        ("Idle Co", "greenhouse", "idleco", "2", "2026-10-01T00:00:00+00:00"),   # 2 months, nothing entry
+        ("Busy Co", "ashby", "busyco", "2", "2026-10-01T00:00:00+00:00")])       # entry match on Nov 20
+    s.upsert_many([(Job("greenhouse:idleco:1", "Idle Co", "Senior Software Engineer", "NYC", "u1", "2026-11-20",
+                        "greenhouse", 2), "skip", "senior role", None, "new"),
+                   (Job("ashby:busyco:1", "Busy Co", "Software Engineer, New Grad", "NYC", "u2", "2026-11-20",
+                        "ashby", 2), "match", None, 0, "new")])
+    lines = discover.weekly(s, datetime(2026, 11, 30, 4, 0, tzinfo=timezone.utc))
+    assert "   CHEP | https://brambles.wd5.myworkdayjobs.com/Brambles_Careers | Tier 2" in lines
+    assert "   Trinzic | https://trinzic.wd115.myworkdayjobs.com/Trinzic_Careers | Tier 3" in lines
+    assert not any("Idle Co |" in x or "Busy Co |" in x for x in lines)   # added weeks ago
+    assert lines[-1].endswith("days): Idle Co")
+    assert {c: t for c, t in s.execute("SELECT company, tier FROM found_boards").fetchall()}["Idle Co"] == "3"
+    assert s.execute("SELECT tier FROM jobs WHERE company = 'Idle Co'").fetchone()[0] == 3
+    assert s.execute("SELECT tier FROM jobs WHERE company = 'Busy Co'").fetchone()[0] == 2
+    s.commit()
+
+
+def test_weekly_report_once_a_week(tmp_path, monkeypatch, capsys):
+    from datetime import datetime, timezone
+    from recon import main
+    from recon.store import Store
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(main, "Store", lambda url=None: Store(tmp_path / "t.db", url))
+    main.weekly_found(datetime(2026, 11, 30, 4, 0, 31, tzinfo=timezone.utc))
+    main.weekly_found(datetime(2026, 11, 30, 5, 0, tzinfo=timezone.utc))
+    main.weekly_found(datetime(2026, 12, 7, 3, 59, tzinfo=timezone.utc))   # still last week's period
+    assert capsys.readouterr().out.count("Boards added from job lists this week") == 1
+    main.weekly_found(datetime(2026, 12, 7, 4, 0, 30, tzinfo=timezone.utc))
+    assert "Boards added from job lists this week: none" in capsys.readouterr().out

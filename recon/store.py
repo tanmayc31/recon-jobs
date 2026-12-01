@@ -267,6 +267,24 @@ class Store:
                          " ON CONFLICT (company) DO NOTHING",
                          [(b["company"], b["ats"], b["slug"], str(b["tier"]), now()) for b in boards])
 
+    def found_since(self, since: str) -> list[dict]:
+        rows = self.execute("SELECT company, ats, slug, tier FROM found_boards WHERE added_at >= ? ORDER BY added_at",
+                            (since,)).fetchall()
+        return [{"company": c, "ats": a, "slug": s, "tier": t} for c, a, s, t in rows]
+
+    def demote_found(self, since: str) -> list[str]:
+        """Auto-added Tier 2 boards added before `since` with no US entry-level match posted since
+        then: Tier 3 (their stored jobs too, for the dashboard's tier filter). Returns the companies."""
+        names = [c for (c,) in self.execute(
+            "SELECT company FROM found_boards f WHERE tier = '2' AND added_at < ? AND NOT EXISTS ("
+            " SELECT 1 FROM jobs j WHERE j.company = f.company AND j.decision = 'match' AND j.level = 'entry'"
+            " AND COALESCE(j.posted_on, SUBSTR(j.first_seen_at, 1, 10)) >= ?) ORDER BY company",
+            (since, since[:10])).fetchall()]
+        for c in names:
+            self.execute("UPDATE found_boards SET tier = '3' WHERE company = ?", (c,))
+            self.execute("UPDATE jobs SET tier = 3 WHERE company = ? AND tier = 2", (c,))
+        return names
+
     def claim(self, name: str, since: str, at: str) -> bool:
         """Mark chore `name` as run at `at` unless it already ran at or after `since`. True: it's
         yours to run. One statement, so two lanes starting together can't both claim it."""
