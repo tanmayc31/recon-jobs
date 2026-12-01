@@ -2,6 +2,8 @@ import asyncio
 import time
 from collections import Counter
 
+import httpx
+
 from recon import main
 from recon.models import Job
 from recon.store import Store, now
@@ -175,7 +177,7 @@ def test_connection_not_held_during_fetch(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "fetch_company", fetch)
     monkeypatch.setattr(main, "Store", lambda url=None: Tracked(tmp_path / "t.db", url))
     asyncio.run(main.run())
-    assert len(opened) == 2 and all(s.closed for s in opened)
+    assert len(opened) == 3 and all(s.closed for s in opened)   # read, write, weekly board report
 
 
 def test_first_run_jobs_posted_in_the_last_3_days_are_new(tmp_path, monkeypatch):
@@ -379,3 +381,28 @@ def test_restricted_boards_and_aggregators_are_not_added():
             lj("https://jobs.lever.co/jobgether/123", "Jobgether"),
             lj("https://sands.wd1.myworkdayjobs.com/referral_sands_careers/job/y", "Las Vegas Sands")]
     assert discover.found_in(jobs, [], "2026-11-26") == []
+
+
+def test_board_api_429_is_retried():
+    # Greenhouse rate-limited ~1,000 of the 3-other lane's boards a run from GitHub's runners
+    calls, waits = [], []
+
+    def handler(request):
+        calls.append(request.url.host)
+        return httpx.Response(429 if len(calls) < 3 else 200, json={"jobs": []},
+                              headers={"retry-after": "5"} if len(calls) == 1 else {})
+
+    clock = [0.0]
+
+    async def sleep(s):
+        waits.append(s)
+        clock[0] += s
+
+    async def go(url):
+        t = main.Patient(httpx.MockTransport(handler), sleep, lambda: clock[0])
+        async with httpx.AsyncClient(transport=t) as c:
+            return (await c.get(url)).status_code
+    assert asyncio.run(go("https://boards-api.greenhouse.io/v1/boards/faire/jobs")) == 200
+    assert len(calls) == 3 and waits[0] == 5 and 4 <= waits[1] < 5
+    calls.clear()
+    assert asyncio.run(go("https://example.com/x")) == 429 and len(calls) == 1   # other sites: their own rules

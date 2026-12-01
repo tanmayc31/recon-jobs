@@ -5,6 +5,7 @@ import os
 import random
 import time
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -37,6 +38,37 @@ SLOW = {"listings", "gmail", "eightfold", "oracle", "meta", "google", "apple", "
                                                     # Oracle reads every US posting (Safeway ~8,600),
                                                     # Meta's first run opens ~100 job pages,
                                                     # Google and Apple page 20 jobs at a time (~80-90 pages)
+
+
+class Patient(httpx.AsyncBaseTransport):
+    """Greenhouse, Lever and Ashby answer a burst with 429 (from GitHub's runners, 300-1,270 of the
+    3-other lane's ~3,300 boards a run failed that way, each one unscanned for 3 h). Wait and ask
+    again: Retry-After when given, else 2s, 4s, 8s, ... with jitter. A 429 pauses every request to
+    that host, not just the one that got it (20 at once kept tripping the limit). The lane takes
+    ~1 min of its 10. Workday retries on its own (workday.search_page)."""
+    HOSTS = {"boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com"}
+    RETRIES = 5
+
+    def __init__(self, inner: httpx.AsyncBaseTransport | None = None, sleep=asyncio.sleep, clock=time.monotonic):
+        self.inner, self.sleep, self.clock = inner or httpx.AsyncHTTPTransport(), sleep, clock
+        self.cool_until: dict[str, float] = {}   # host -> no requests before this
+
+    async def handle_async_request(self, request):
+        host = request.url.host
+        for attempt in range(self.RETRIES + 1):
+            if (wait := self.cool_until.get(host, 0) - self.clock()) > 0:
+                await self.sleep(wait)
+            r = await self.inner.handle_async_request(request)
+            if r.status_code != 429 or host not in self.HOSTS or attempt == self.RETRIES:
+                return r
+            await r.aclose()
+            after = r.headers.get("retry-after", "")
+            pause = min(int(after), 30) if after.isdigit() else min(2 ** (attempt + 1), 30) + random.random()
+            self.cool_until[host] = max(self.cool_until.get(host, 0), self.clock() + pause)
+        return r
+
+    async def aclose(self):
+        await self.inner.aclose()
 
 
 def quiet() -> bool:
@@ -109,6 +141,23 @@ def one_copy(all_jobs: list) -> list:
     return out
 
 
+def weekly_found(t: datetime | None = None):
+    """Once a week, from Monday 04:00 UTC, whichever lane gets there first: the boards job lists
+    added that week, and the auto-added Tier 2 ones demoted (recon/discover.py weekly)."""
+    from recon import chores, discover   # discover imports main
+    t = t or datetime.now(timezone.utc)
+    store = Store(url=os.environ.get("DATABASE_URL"))
+    try:
+        if store.claim("found-report", chores.week_start(t, 4).isoformat(timespec="seconds"),
+                       t.isoformat(timespec="seconds")):
+            print("\n".join(discover.weekly(store, t)) + "\n")
+            store.commit()
+    except Exception as e:   # a report never fails the scan
+        print(f"Weekly board report: {type(e).__name__}")
+    finally:
+        store.close()
+
+
 async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str] | None = None):
     """recheck=True re-fetches descriptions and re-judges every job (after a filter change)."""
     started = time.monotonic()
@@ -134,7 +183,7 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     companies = rotate(companies, last)   # if the time budget runs out, the most recently scanned wait
     sems = {lane: asyncio.Semaphore(n) for lane, n in PARALLEL.items()}
     outcome = Counter()
-    async with httpx.AsyncClient(timeout=30, headers=HEADERS) as client:
+    async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=Patient()) as client:
         results = await asyncio.gather(*(
             fetch_company(client, sems, c, started + DEADLINE, outcome) for c in companies))
     # (board, job): a job list's jobs belong to many companies, but its first run is the list's
@@ -245,6 +294,7 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     if backlog:
         print(f"\n📦 {backlog} backlog matches saved from first-time companies (not shown as new)")
     print(f"\n🆕 {len(new_matches)} new matches since last run\n")
+    weekly_found()
     show = new_matches
 
     if quiet():
