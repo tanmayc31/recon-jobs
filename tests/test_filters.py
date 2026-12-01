@@ -153,3 +153,11 @@ def test_the_sites_country_fills_in_a_place_we_cant_read():
     assert with_country("Krakow", "PL") == "Krakow"                                                 # other codes add nothing
     assert with_country("Toronto, Ontario", "Canada") == "Toronto, Ontario, Canada"
     assert place_unknown("Corporate Office Newport") and not place_unknown("Bengaluru") and not place_unknown("Austin, TX")
+
+
+def test_applied_ai_engineer_is_a_role():
+    # Act's "Applied AI Engineer" (United States), which you applied to, was dropped as "not an engineering role"
+    assert is_match(job("Applied AI Engineer", "United States"))
+    assert is_match(job("Applied AI Engineer, Software Engineering – Associate"))   # BlackRock
+    assert not is_match(job("Senior Applied AI Engineer"))
+    assert not is_match(job("Applied AI Strategist"))   # not an engineer

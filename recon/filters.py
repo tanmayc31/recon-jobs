@@ -5,7 +5,7 @@ from recon.models import Job
 # 1. Role: title must name an engineering role...
 ROLE = re.compile(
     r"software|\bswe\b|\bsde\b|full[\s-]?stack|backend|back[\s-]end|frontend|front[\s-]end|"
-    r"\bcloud\b|platform|infrastructure|forward deployed|devops|site reliability|\bsre\b",
+    r"\bcloud\b|platform|infrastructure|forward deployed|applied ai|devops|site reliability|\bsre\b",
     re.I,
 )
 # ...and must actually be an engineer/developer (drops "FP&A Analyst, Cloud Finance")
