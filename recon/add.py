@@ -25,7 +25,7 @@ import httpx
 
 from recon import eligibility, judge, linkcheck
 from recon.env import load_env
-from recon.filters import classify
+from recon.filters import NON_US, classify, location_status
 from recon.main import HEADERS, load_companies, quiet
 from recon.models import Job
 from recon.sources import amazon, ashby
@@ -72,8 +72,40 @@ def named(c: dict | None, fallback: str) -> tuple[str, int]:
     return (c["company"], int(c["tier"])) if c else (fallback, TIER)
 
 
+GREENHOUSE_EMBED = re.compile(r"^https?://(?:job-)?boards\.greenhouse\.io/embed/job_app\?(.+)$", re.I)
+
+
+def canonical(url: str) -> str:
+    """Greenhouse's embedded application form (job-boards.greenhouse.io/embed/job_app?for=fashionnova
+    &token=8401095, behind company career pages) -> the job's own board link, read through the API."""
+    if m := GREENHOUSE_EMBED.match(url):
+        q = dict(p.split("=", 1) for p in m.group(1).split("&") if "=" in p)
+        if q.get("for") and (q.get("token") or "").isdigit():
+            return f"https://job-boards.greenhouse.io/{q['for']}/jobs/{q['token']}"
+    return url
+
+
+# a page's title and site name aren't clean names: "Job Application for Fullstack Software Engineer at
+# Fashion Nova" (Greenhouse), "Software Engineer I in South Kingstown, Rhode Island, United States" and
+# "Tetra Tech Careers" (Oracle's selectminds pages)
+APPLICATION_FOR = re.compile(r"^(?:job )?application for (.+) at (.+)$", re.I)
+TITLE_IN_PLACE = re.compile(r"^(.+?) in ([^,]+(?:,[^,]+)+)$")   # "in Test" (no comma) stays
+SITE_SUFFIX = re.compile(r"\s*[-|–]?\s*\b(careers?( site| page| portal)?|jobs?( board| site)?|job boards?|"
+                         r"recruiting|hiring|opportunities)$", re.I)
+
+
+def tidy(title: str, company: str, location: str) -> tuple[str, str, str]:
+    """(title, company, location) read off a company page, cleaned up."""
+    if m := APPLICATION_FOR.match(title):
+        title, company = m.groups()   # "at <company>" names the employer; the page's own name may be the ATS's
+    if (m := TITLE_IN_PLACE.match(title)) and (location_status(m.group(2)) == "us" or NON_US.search(m.group(2))):
+        title, location = m.group(1), location or m.group(2)   # "Engineer in Residence, AI" isn't a place
+    return title.strip(), SITE_SUFFIX.sub("", company).strip() or company.strip(), location
+
+
 async def read(client: httpx.AsyncClient, url: str) -> Job:
     """The posting at url (already resolved) as a Job."""
+    url = canonical(url)
     if m := GREENHOUSE.match(url):
         slug, gid = m.groups()
         d = (await client.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs/{gid}")).raise_for_status().json()
@@ -128,9 +160,11 @@ async def read_page(client: httpx.AsyncClient, url: str) -> Job:
     # "lifeattiktok.com" -> "Tiktok": the domain is the last resort for the company's name
     label = re.sub(r"^(lifeat|careersat|joinus|join|careers|jobs|work(at)?)(?=\w{3})", "", host.split(".")[0])
     company = (post.get("hiringOrganization") or {}).get("name") or meta(r.text, "og:site_name") or label.title()
-    return Job(f"you:{uuid.uuid5(uuid.NAMESPACE_URL, str(r.url)).hex[:16]}", company.strip(),
-               re.split(r"\s+[|\-–]\s+(?=[^|\-–]*$)", title.strip().lstrip("#"))[0] if title else "Job",
-               place(post.get("jobLocation")), str(r.url), post.get("datePosted"), "you", TIER,
+    title, company, location = tidy(
+        re.split(r"\s+[|\-–]\s+(?=[^|\-–]*$)", title.strip().lstrip("#"))[0] if title else "Job",
+        company.strip(), place(post.get("jobLocation")))
+    return Job(f"you:{uuid.uuid5(uuid.NAMESPACE_URL, str(r.url)).hex[:16]}", company, title, location,
+               str(r.url), post.get("datePosted"), "you", TIER,
                strip_html(post.get("description")) or strip_html(r.text))
 
 
