@@ -154,3 +154,15 @@ def test_backfill_fills_old_rows(tmp_path):
     s.commit()
     s2 = Store(tmp_path / "t.db")                                # opening the store backfills
     assert s2.execute("SELECT role_type, posted_on FROM jobs").fetchone() == ("cloud", "2026-11-07")
+
+
+def test_rejudged_job_takes_the_boards_new_title(tmp_path):
+    from recon.models import Job
+    s = Store(tmp_path / "t.db")
+    old = Job("greenhouse:abnormalsecurity:7992780003", "Abnormal", "Software Engineer II - Insider Risk",
+              "Hybrid - San Francisco, CA, USA", "u", None, "greenhouse", 2)
+    s.upsert_many([(old, "match", None, None, "new")])
+    renamed = Job(old.job_id, "Abnormal", "Senior Software Engineer - Insider Risk", "", "u", None, "greenhouse", 2)
+    s.upsert_many([(renamed, "skip", "title: Senior", None, "new")])   # the weekly recheck
+    assert s.execute("SELECT title, location, reason FROM jobs").fetchone() == (
+        "Senior Software Engineer - Insider Risk", "Hybrid - San Francisco, CA, USA", "title: Senior")

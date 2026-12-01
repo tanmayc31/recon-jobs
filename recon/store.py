@@ -356,10 +356,12 @@ class Store:
                 d, r = "skip", vetoed[j.job_id]
             elif d == "skip" and j.job_id in yours:
                 d, r = "match", None   # you chose to keep it
-            updates.append((t, d, r, y, j.posted_at, j.updated_at, desc(j, d), j.openings, j.source_ids,
+            updates.append((t, j.title or None, d, r, y, j.posted_at, j.updated_at, desc(j, d), j.openings, j.source_ids,
                             role_type(j.title), *[posted_on(j.posted_at, t)] * 2, j.via, j.job_id))
+        # title too: a board renames jobs (Abnormal "Software Engineer II - Insider Risk" -> "Senior ..."),
+        # and the verdict is made on the new one. Not location: Workday's search says "4 Locations"
         self.executemany(
-            "UPDATE jobs SET last_seen_at=?, decision=?, reason=?, min_years=?,"
+            "UPDATE jobs SET last_seen_at=?, title=COALESCE(?, title), decision=?, reason=?, min_years=?,"
             " posted_at=COALESCE(?, posted_at), site_updated_at=COALESCE(?, site_updated_at),"
             " description=COALESCE(?, description), openings=?, source_ids=COALESCE(?, source_ids),"
             f" role_type=?, {EARLIEST}, via=COALESCE(via, ?) WHERE job_id=?", updates)
