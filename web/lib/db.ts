@@ -158,7 +158,14 @@ function orderBy(sql: postgres.Sql, f: Filters) {
 }
 
 // One card per company + title: the same job posted for several locations (Harvey NY and SF)
-const groupKey = (sql: postgres.Sql) => sql`j.company || chr(31) || lower(trim(j.title))`;
+// Copies of a job (same company + title, other locations) are one card. With the applications table
+// joined as `a`, separate applications stay separate cards: copies marked Applied together share one
+// applied_at, but a second req of the same title applied to later (Salesforce JR355250 rejected,
+// JR368047 in consideration) must not share a card, or a stage change on one would move both.
+const groupKey = (sql: postgres.Sql, apps = false) =>
+  apps
+    ? sql`j.company || chr(31) || lower(trim(j.title)) || chr(31) || COALESCE(a.applied_at, '')`
+    : sql`j.company || chr(31) || lower(trim(j.title))`;
 
 // Best bets shows at most this many jobs per company (the best by the current sort), with a link
 // to the rest; picking companies in the filter lifts it
@@ -180,7 +187,7 @@ export async function listJobs(
   const where = sql`${tabWhere(sql, tab)} AND ${filterWhere(sql, f)} AND ${byStage}`;
   const cap = tab === "best" && f.companies.length === 0 ? PER_COMPANY : 1_000_000;
   const order = orderBy(sql, f);
-  const copies = sql`PARTITION BY ${groupKey(sql)}`;
+  const copies = sql`PARTITION BY ${groupKey(sql, applied)}`;
   // ord: place overall; copy_rank: place among its copies (1 = the card)
   const base = sql`
     SELECT j.job_id, j.company, j.title, j.location, j.url, j.tier, j.posted_at, j.posted_on, j.site_updated_at,
@@ -226,10 +233,10 @@ export async function listCompanies(): Promise<string[]> {
 export async function tabCounts(): Promise<Record<Tab, number>> {
   const sql = db();
   // same conditions as the tabs themselves
-  const counts = TABS.map((t) => sql`COUNT(DISTINCT ${groupKey(sql)}) FILTER (WHERE ${tabWhere(sql, t)})::int AS ${sql(t)}`);
+  const counts = TABS.map((t) => sql`COUNT(DISTINCT ${groupKey(sql, true)}) FILTER (WHERE ${tabWhere(sql, t)})::int AS ${sql(t)}`);
   const [row] = await timed(sql`
     SELECT ${counts.flatMap((c, i) => (i ? [sql`, `, c] : [c])).reduce((a, b) => sql`${a}${b}`)}
-    FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company`);
+    FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company LEFT JOIN applications a ON a.job_id = j.job_id`);
   return row as Record<Tab, number>;
 }
 
@@ -310,7 +317,7 @@ export async function undatedApplications(): Promise<{ ids: string[]; company: s
     SELECT array_agg(j.job_id) AS ids, min(j.company) AS company, min(j.title) AS title
     FROM jobs j LEFT JOIN applications a ON a.job_id = j.job_id
     WHERE j.status = 'applied' AND a.applied_at IS NULL
-    GROUP BY ${groupKey(sql)} ORDER BY lower(min(j.company)), lower(min(j.title))`);
+    GROUP BY ${groupKey(sql, true)} ORDER BY lower(min(j.company)), lower(min(j.title))`);
 }
 
 /** "AI prep": recon/prep.py writes it (GitHub Actions, the judge's Gemini key and profile). */
@@ -342,7 +349,7 @@ export async function applicationsFor(jobIds: string[]): Promise<Map<string, App
 export async function stageCounts(f: Filters): Promise<Record<Stage, number>> {
   const sql = db();
   const rows = await timed(sql<{ stage: Stage; n: number }[]>`
-    SELECT COALESCE(a.stage, 'applied') AS stage, COUNT(DISTINCT ${groupKey(sql)})::int AS n
+    SELECT COALESCE(a.stage, 'applied') AS stage, COUNT(DISTINCT ${groupKey(sql, true)})::int AS n
     FROM jobs j LEFT JOIN applications a ON a.job_id = j.job_id LEFT JOIN sponsors sp ON sp.company = j.company
     WHERE j.status = 'applied' AND ${filterWhere(sql, f)} GROUP BY 1`);
   const counts = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;
@@ -355,10 +362,10 @@ export async function stageCounts(f: Filters): Promise<Record<Stage, number>> {
 export async function applicationStats(f: Filters): Promise<{ week: number; total: number; responded: number }> {
   const sql = db();
   const [row] = await timed(sql<{ week: number; total: number; responded: number }[]>`
-    SELECT COUNT(DISTINCT ${groupKey(sql)}) FILTER (WHERE a.applied_at::timestamptz >=
+    SELECT COUNT(DISTINCT ${groupKey(sql, true)}) FILTER (WHERE a.applied_at::timestamptz >=
              date_trunc('week', now() AT TIME ZONE 'America/New_York') AT TIME ZONE 'America/New_York')::int AS week,
-           COUNT(DISTINCT ${groupKey(sql)})::int AS total,
-           COUNT(DISTINCT ${groupKey(sql)}) FILTER (WHERE a.stage IN ${sql(RESPONDED)})::int AS responded
+           COUNT(DISTINCT ${groupKey(sql, true)})::int AS total,
+           COUNT(DISTINCT ${groupKey(sql, true)}) FILTER (WHERE a.stage IN ${sql(RESPONDED)})::int AS responded
     FROM jobs j LEFT JOIN applications a ON a.job_id = j.job_id LEFT JOIN sponsors sp ON sp.company = j.company
     WHERE j.status = 'applied' AND ${filterWhere(sql, f)}`);
   return row;
@@ -375,7 +382,7 @@ export async function googleQuota(): Promise<GoogleQuota> {
     FROM jobs j JOIN applications a ON a.job_id = j.job_id
     WHERE j.company = 'Google' AND j.status = 'applied'
       AND a.applied_at::timestamptz >= now() - interval '30 days'
-    GROUP BY ${groupKey(sql)} ORDER BY 1`);
+    GROUP BY ${groupKey(sql, true)} ORDER BY 1`);
   const used = rows.length;
   const nextFree =
     used >= GOOGLE_LIMIT ? new Date(Date.parse(rows[0].applied_at) + 30 * 24 * 3600 * 1000).toISOString() : null;
@@ -388,12 +395,12 @@ export type Due = { job_id: string; company: string; title: string; kind: "deadl
 export async function dueApplications(): Promise<Due[]> {
   const sql = db();
   return timed(sql<Due[]>`
-    SELECT DISTINCT ON (${groupKey(sql)}, d.kind) j.job_id, j.company, j.title, d.kind, d.due_on
+    SELECT DISTINCT ON (${groupKey(sql, true)}, d.kind) j.job_id, j.company, j.title, d.kind, d.due_on
     FROM jobs j JOIN applications a ON a.job_id = j.job_id
     CROSS JOIN LATERAL (VALUES ('deadline', a.deadline), ('follow_up', a.follow_up)) AS d(kind, due_on)
     WHERE j.status = 'applied' AND a.stage NOT IN ('rejected', 'ghosted', 'withdrawn')
       AND d.due_on IS NOT NULL AND d.due_on <= to_char(now() AT TIME ZONE 'America/New_York', 'YYYY-MM-DD')
-    ORDER BY ${groupKey(sql)}, d.kind, j.job_id
+    ORDER BY ${groupKey(sql, true)}, d.kind, j.job_id
     LIMIT 20`);
 }
 
