@@ -142,10 +142,22 @@ def big_board_facets(facets: list[dict]) -> list[dict[str, list[str]]]:
     return [applied | {long: ids[i:i + MAX_FACET_VALUES]} for i in range(0, len(ids), MAX_FACET_VALUES)]
 
 
+class Blocked(Exception):
+    """Workday's "Security Check: Enable JavaScript and cookies to continue" page (an HTML 429): it
+    refuses automated clients, so asking again only adds load. From Dec 1 ~23:00 UTC it turned away
+    most of Recon's Workday requests; the company waits for the next run."""
+
+
+def blocked(r: httpx.Response) -> bool:
+    return r.status_code == 429 and "html" in r.headers.get("content-type", "")
+
+
 async def search_page(client, api, search, offset, facets=None) -> dict:
     for attempt in range(RETRIES + 1):
         r = await client.post(f"{api}/jobs", json={"appliedFacets": facets or {}, "limit": PAGE,
                                                    "offset": offset, "searchText": search})
+        if blocked(r):
+            raise Blocked("security check")
         if r.status_code != 429 or attempt == RETRIES:
             break
         await asyncio.sleep(2 ** attempt)   # back off: 1s, 2s, 4s

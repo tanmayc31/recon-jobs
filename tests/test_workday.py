@@ -284,3 +284,22 @@ def test_a_place_without_state_or_country_uses_workdays_country(monkeypatch):
     from recon.filters import classify
     assert classify(j)[0]
     assert [c[1] for c in calls if c[0] == "GET"] == ["/wday/cxs/plmarketing/PLM/job/Corporate-Office-Newport/Software-Engineer_JR104830"]
+
+
+def test_security_check_page_is_not_retried(monkeypatch):
+    # Dec 1: Booz Allen, Nvidia, ... answered "Security Check - Enable JavaScript and cookies to continue"
+    # as an HTML 429. A plain rate-limit 429 is retried (test above); this page is not
+    monkeypatch.setattr(workday, "DELAY", 0)
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.path)
+        return httpx.Response(429, headers={"content-type": "text/html; charset=UTF-8"},
+                              text="<html><body>Security Check Enable JavaScript and cookies to continue</body></html>")
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        asyncio.run(workday.fetch(client, {"company": "Booz Allen", "slug": "bah|wd1|bah_jobs", "tier": "3"}))
+        assert False, "should raise"
+    except workday.Blocked:
+        pass
+    assert len(calls) == 1
