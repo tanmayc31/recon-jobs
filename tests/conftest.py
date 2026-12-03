@@ -18,3 +18,12 @@ def every_job_is_open(monkeypatch):
     async def verify(client, sem, c):   # a board found in a job list: no network, it "works"
         return True
     monkeypatch.setattr(discover, "verify", verify)
+
+
+@pytest.fixture(autouse=True)
+def workday_gate_open(monkeypatch):
+    """Each test starts with Workday not stopped, and without the pause between requests."""
+    from recon.sources import workday
+    monkeypatch.setattr(workday, "PAUSE", 0)
+    monkeypatch.setattr(workday.Polite, "stopped", False)
+    monkeypatch.setattr(workday.Polite, "_gates", {})

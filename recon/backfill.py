@@ -19,6 +19,7 @@ from recon import eligibility
 from recon.env import load_env
 from recon.filters import classify
 from recon.main import HEADERS, SOURCES, load_companies, quiet
+from recon.sources import workday
 from recon.store import Store
 
 PARALLEL = {"workday": 2, "other": 3}
@@ -89,7 +90,7 @@ async def run(gap: float = GAP, transport=None) -> Counter:
             finally:
                 await asyncio.sleep(gap)
 
-    async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=transport) as client:
+    async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=workday.Polite(transport)) as client:
         await asyncio.gather(*(one(client, c) for c in companies))
 
     left = [n for i, n in missing.items() if i not in found and n in tracked]

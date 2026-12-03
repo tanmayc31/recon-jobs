@@ -28,7 +28,7 @@ from recon.env import load_env
 from recon.filters import NON_US, classify, location_status
 from recon.main import HEADERS, load_companies, quiet
 from recon.models import Job
-from recon.sources import amazon, ashby
+from recon.sources import amazon, ashby, workday
 from recon.sources.listings import ASHBY, GREENHOUSE, LEVER
 from recon.store import Store
 from recon.text import strip_html
@@ -262,7 +262,7 @@ async def run(urls: list[str] | None = None) -> list[dict]:
     queued = store.queued_added()
     store.close()
     out = []
-    async with httpx.AsyncClient(timeout=30, headers=HEADERS) as client:
+    async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=workday.Polite()) as client:
         for row_id, url in queued:
             state, message, job = await add(client, url)
             if state == "added":   # same open check as any job entering New

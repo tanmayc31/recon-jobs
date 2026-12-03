@@ -4,8 +4,10 @@ name: recon
 # cron-job.org triggers them through workflow_dispatch (GitHub's own cron is unreliable):
 #   1-2        Tier 1-2, all ATSes                  every 30 min
 #   3-other    Tier 3 Greenhouse/Lever/Ashby        every 3 h
-#   3-workday  Tier 3 Workday                       every 3 h (~350 of 635 companies a run,
-#                                                    longest-waiting first: each every ~6 h)
+#   3-workday  Tier 3 Workday                       every 3 h (part of its ~690 companies a run,
+#                                                    longest-waiting first)
+# Every Workday request goes through one polite gate (recon/sources/workday.py Polite): 2 at a time,
+# 0.5 s apart; a Security Check page stops all Workday requests for the rest of that run.
 # Timed chores ride on those lanes (recon/chores.py; GitHub's own schedule ran hours late or not at
 # all). The gate job asks which are due by the clock and claims them in the database, so each runs
 # once whichever trigger comes first:

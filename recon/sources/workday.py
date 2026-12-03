@@ -142,21 +142,69 @@ def big_board_facets(facets: list[dict]) -> list[dict[str, list[str]]]:
     return [applied | {long: ids[i:i + MAX_FACET_VALUES]} for i in range(0, len(ids), MAX_FACET_VALUES)]
 
 
-class Blocked(Exception):
+class Blocked(httpx.RequestError):
     """Workday's "Security Check: Enable JavaScript and cookies to continue" page (an HTML 429): it
-    refuses automated clients, so asking again only adds load. From Dec 1 ~23:00 UTC it turned away
-    most of Recon's Workday requests; the company waits for the next run."""
+    refuses automated clients. From Dec 1 ~23:00 UTC it turned away most of Recon's Workday requests,
+    a day after Recon's Workday traffic doubled. We ask less; we never try to get around it.
+    An httpx.HTTPError, so every caller treats it as a failed request (linkcheck: couldn't tell)."""
 
 
 def blocked(r: httpx.Response) -> bool:
     return r.status_code == 429 and "html" in r.headers.get("content-type", "")
 
 
+WORKDAY_HOST = re.compile(r"(^|\.)(myworkdayjobs|myworkdaysite)\.com$", re.I)
+AT_ONCE = 2     # Workday requests in flight, across every tenant
+PAUSE = 0.5     # seconds between the starts of two Workday requests: at most 2 a second
+
+
+class Polite(httpx.AsyncBaseTransport):
+    """Every Workday request in this process (one GitHub job = one run) goes through one gate:
+    AT_ONCE at a time, PAUSE apart. After any tenant's Security Check page, no more Workday requests
+    this run: each raises Blocked without being sent. Other hosts pass straight through."""
+    stopped = False                 # class-wide: the whole run, every client
+    _gates: dict = {}               # event loop -> (semaphore, lock, [last start])
+
+    def __init__(self, inner: httpx.AsyncBaseTransport | None = None):
+        self.inner = inner or httpx.AsyncHTTPTransport()
+
+    @classmethod
+    def gate(cls):
+        loop = asyncio.get_running_loop()
+        if loop not in cls._gates:
+            cls._gates = {loop: (asyncio.Semaphore(AT_ONCE), asyncio.Lock(), [0.0])}
+        return cls._gates[loop]
+
+    async def handle_async_request(self, request):
+        if not WORKDAY_HOST.search(request.url.host):
+            return await self.inner.handle_async_request(request)
+        if Polite.stopped:
+            raise Blocked("Workday stopped for this run (security check)", request=request)
+        sem, lock, last = self.gate()
+        async with sem:
+            async with lock:   # space the starts PAUSE apart
+                loop = asyncio.get_running_loop()
+                if (wait := last[0] + PAUSE - loop.time()) > 0:
+                    await asyncio.sleep(wait)
+                last[0] = loop.time()
+            if Polite.stopped:
+                raise Blocked("Workday stopped for this run (security check)", request=request)
+            r = await self.inner.handle_async_request(request)
+        if blocked(r):
+            Polite.stopped = True
+            await r.aclose()
+            raise Blocked(f"security check at {request.url.host}", request=request)
+        return r
+
+    async def aclose(self):
+        await self.inner.aclose()
+
+
 async def search_page(client, api, search, offset, facets=None) -> dict:
     for attempt in range(RETRIES + 1):
         r = await client.post(f"{api}/jobs", json={"appliedFacets": facets or {}, "limit": PAGE,
                                                    "offset": offset, "searchText": search})
-        if blocked(r):
+        if blocked(r):   # without the Polite transport (tests, scripts): still never retried
             raise Blocked("security check")
         if r.status_code != 429 or attempt == RETRIES:
             break

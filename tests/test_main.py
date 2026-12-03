@@ -406,3 +406,31 @@ def test_board_api_429_is_retried():
     assert len(calls) == 3 and waits[0] == 5 and 4 <= waits[1] < 5
     calls.clear()
     assert asyncio.run(go("https://example.com/x")) == 429 and len(calls) == 1   # other sites: their own rules
+
+
+def test_blocked_workday_company_stays_first_in_line(capsys):
+    from recon.sources import workday
+    companies = [{"company": "Nvidia", "ats": "workday", "slug": "nvidia|wd5|NVIDIAExternalCareerSite", "tier": "1"},
+                 {"company": "Salesforce", "ats": "workday", "slug": "salesforce|wd12|External_Career_Site", "tier": "1"},
+                 {"company": "Stripe", "ats": "greenhouse", "slug": "stripe", "tier": "1"}]
+
+    async def blocked(client, company):
+        raise workday.Blocked("security check")
+
+    async def go():
+        main.SOURCES["workday"], real = type("S", (), {"fetch": staticmethod(blocked)}), main.SOURCES["workday"]
+        try:
+            sems, outcome = {"workday": asyncio.Semaphore(2), "other": asyncio.Semaphore(2)}, Counter()
+            for c in companies[:2]:
+                assert await main.fetch_company(None, sems, c, time.monotonic() + 60, outcome) is None
+            return outcome
+        finally:
+            main.SOURCES["workday"] = real
+    outcome = asyncio.run(go())
+    assert outcome == Counter({"blocked": 2})
+    assert not any(c.get("reached") for c in companies)          # rotate() puts them first next run
+    assert "⚠️" not in capsys.readouterr().out                    # one summary line, not a warning each
+    companies[0]["result"] = "ok"
+    workday.Polite.stopped = True
+    assert main.workday_line(companies) == (
+        "Workday: ok 1 of 2, blocked 1 (security check: Workday stopped for the rest of this run)")

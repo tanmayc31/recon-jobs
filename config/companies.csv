@@ -53,45 +53,45 @@ Salesforce,workday,salesforce|wd12|External_Career_Site,1
 Nvidia,workday,nvidia|wd5|NVIDIAExternalCareerSite,1
 Adobe,workday,adobe|wd5|external_experienced,1
 Amazon,amazon,amazon,1
-Workday,workday,workday|wd5|Workday,2
-Fidelity Investments,workday,fmr|wd1|fidelitycareers,2
+Workday,workday,workday|wd5|Workday,3
+Fidelity Investments,workday,fmr|wd1|fidelitycareers,3
 Comcast,workday,comcast|wd115|Comcast_Careers,2
-Synechron,workday,synechron|wd1|SynechronCareers,2
-Wells Fargo,workday,wf|wd1|WellsFargoJobs,2
-AT&T,workday,att|wd1|attgeneral,2
-USAA,workday,usaa|wd1|USAAJOBSWD,2
-RTX,workday,globalhr|wd5|REC_RTX_Ext_Gateway,2
-Autodesk,workday,autodesk|wd1|Ext,2
-Chewy,workday,chewy|wd5|External,2
-HCA Healthcare,workday,hcahealthcare|wd3|hcacareers,2
-Cox,workday,cox|wd1|cox_external_career_site_1,2
-J.B. Hunt,workday,jbhunt|wd501|Careers,2
-7-Eleven,workday,my7elevenhr|wd12|Careers,2
-Zoetis,workday,zoetis|wd5|zoetis,2
+Synechron,workday,synechron|wd1|SynechronCareers,3
+Wells Fargo,workday,wf|wd1|WellsFargoJobs,3
+AT&T,workday,att|wd1|attgeneral,3
+USAA,workday,usaa|wd1|USAAJOBSWD,3
+RTX,workday,globalhr|wd5|REC_RTX_Ext_Gateway,3
+Autodesk,workday,autodesk|wd1|Ext,3
+Chewy,workday,chewy|wd5|External,3
+HCA Healthcare,workday,hcahealthcare|wd3|hcacareers,3
+Cox,workday,cox|wd1|cox_external_career_site_1,3
+J.B. Hunt,workday,jbhunt|wd501|Careers,3
+7-Eleven,workday,my7elevenhr|wd12|Careers,3
+Zoetis,workday,zoetis|wd5|zoetis,3
 Rivian,ashby,rivianvw.tech,2
 Inovalon,ashby,inovalon,2
-Choice Hotels,workday,choicehotels|wd5|External,2
+Choice Hotels,workday,choicehotels|wd5|External,3
 CACI,workday,caci|wd1|external,2
 Twitch,greenhouse,twitch,2
 Rocket Lab Corporation,greenhouse,rocketlab,3
-RELX,workday,relx|wd3|relx,2
-LexisNexis Risk Solutions,workday,relx|wd3|RiskSolutions,2
+RELX,workday,relx|wd3|relx,3
+LexisNexis Risk Solutions,workday,relx|wd3|RiskSolutions,3
 Unity,workday,unitytech|wd1|Unity,3
 Built Technologies,greenhouse,getbuilt,3
 Verizon Communications,workday,verizon|wd12|verizon-careers,3
 TSC,workday,tsc|wd12|TSC-Careers,3
 Mitel Networks,workday,mitel|wd3|mitelcareers,3
-Priceline,workday,priceline|wd1|Priceline,2
+Priceline,workday,priceline|wd1|Priceline,3
 Leidos,workday,leidos|wd5|External,3
 CrossCountry Consulting,lever,crosscountry-consulting,2
 Sierra,ashby,sierra,3
 Agave,ashby,agave,3
 HNTB,workday,hntb|wd5|hntb_university_careers,3
-Citi,workday,citi|wd5|2,2
-Amentum,workday,pae|wd1|amentum_careers,2
+Citi,workday,citi|wd5|2,3
+Amentum,workday,pae|wd1|amentum_careers,3
 The Aerospace Corporation,workday,aero|wd5|external,3
 Brain Co.,ashby,brainco,3
-NCR Voyix,workday,ncr|wd1|ext_us,2
+NCR Voyix,workday,ncr|wd1|ext_us,3
 Quora,ashby,quora,3
 Graphcore,greenhouse,graphcore,3
 Bloom & Wild Group,lever,bloomon,3
@@ -104,9 +104,9 @@ KLA,workday,kla|wd1|UR,3
 Aurelian,ashby,aurelian,3
 GlobalFoundries,workday,globalfoundries|wd1|External,3
 Chalk,ashby,chalk,2
-Sierra Nevada Corporation,workday,snc|wd1|snc_external_career_site,2
+Sierra Nevada Corporation,workday,snc|wd1|snc_external_career_site,3
 SpruceID,ashby,spruceid,3
-Sierra Space,workday,sierraspace|wd1|Sierra_Space_External_Career_Site,2
+Sierra Space,workday,sierraspace|wd1|Sierra_Space_External_Career_Site,3
 CAE,workday,cae|wd3|career,3
 Pure Storage,greenhouse,purestorage,3
 Mach Industries,greenhouse,machindustries,3
@@ -121,7 +121,7 @@ Harbor,greenhouse,harborglobal,3
 ZipRecruiter,greenhouse,ziprecruiter,2
 Qumulo,ashby,qumulo,3
 Authentic,greenhouse,authenticinsurance,3
-State Street,workday,statestreet|wd1|Global,2
+State Street,workday,statestreet|wd1|Global,3
 Clearwater Analytics,workday,clearwateranalytics|wd1|Clearwater_Analytics_Careers,3
 Perseus Group,workday,talentmanagementsolution|wd3|perseus-careers,3
 Deliveroo,greenhouse,deliveroo,3
@@ -131,7 +131,7 @@ Headlands Tech Holdings,greenhouse,headlandstechnologiesllc,3
 Jampack AI,ashby,jampack-ai,3
 SuperApp,greenhouse,superapp,3
 Viggle AI,ashby,viggle,3
-General Motors,workday,generalmotors|wd5|Careers_GM,2
+General Motors,workday,generalmotors|wd5|Careers_GM,3
 SingleStore,greenhouse,singlestore,3
 Imbue,greenhouse,imbueunlisted,3
 Perpay,greenhouse,perpay,3
@@ -156,7 +156,7 @@ Composio,ashby,composio,3
 Crowe,workday,crowe|wd12|external_careers,3
 LPL Financial Holdings,workday,lplfinancial|wd1|university,3
 NewsBreak,greenhouse,newsbreak,3
-Cadence Design Systems,workday,cadence|wd1|External_Careers,2
+Cadence Design Systems,workday,cadence|wd1|External_Careers,3
 Nooks,ashby,nooks,2
 Color,ashby,color-health,3
 Bridger,ashby,bridger,3
@@ -183,8 +183,8 @@ Ellipsis Labs,ashby,ellipsislabs,3
 N1,ashby,n1,3
 LSEG,workday,lseg|wd3|Graduate_Careers,3
 Addepar,greenhouse,addepar1,3
-M&T Bank,workday,mtb|wd5|Campus,2
-Micron Technology,workday,micron|wd1|External,2
+M&T Bank,workday,mtb|wd5|Campus,3
+Micron Technology,workday,micron|wd1|External,3
 Uncountable,ashby,uncountable,3
 Element Solutions,lever,elementsolutions,3
 Tyson Foods,workday,tysonfoods|wd5|TSN,3
@@ -219,19 +219,19 @@ Icon,ashby,icon,3
 Marvell,workday,marvell|wd1|MarvellCareers2,3
 JM Family,workday,jmfamily|wd1|jmfamily_external,3
 Zebra Technologies,workday,zebra|wd501|Zebra_careers,3
-Northrop Grumman,workday,ngc|wd1|Northrop_Grumman_External_Site,2
+Northrop Grumman,workday,ngc|wd1|Northrop_Grumman_External_Site,3
 Baird,workday,baird|wd1|careers,3
 Commonwealth Fusion Systems,lever,cfsenergy,3
 Nex,greenhouse,nex,3
-T-Mobile,workday,tmobile|wd1|External,2
-HP Inc.,workday,hp|wd5|externalcareersite,2
-Highmark Health,workday,highmarkhealth|wd1|highmark,2
+T-Mobile,workday,tmobile|wd1|External,3
+HP Inc.,workday,hp|wd5|externalcareersite,3
+Highmark Health,workday,highmarkhealth|wd1|highmark,3
 Arrowstreet Capital,workday,arrowstreetcapital|wd5|Campus_Careers,3
 Arch Capital Group,workday,archgroup|wd1|careers,3
 ParetoHealth,greenhouse,paretocaptiveservicesllc,3
 Merck,workday,msd|wd5|searchjobs,3
 LabCorp,workday,labcorp|wd1|external,3
-KLA Corporation,workday,kla|wd1|search,2
+KLA Corporation,workday,kla|wd1|search,3
 Dow Jones,workday,dowjones|wd1|Dow_Jones_Career,3
 SOTI,workday,soti|wd3|SOTI-Next-Gen,3
 PTC,workday,ptc|wd1|ptc,3
@@ -243,9 +243,9 @@ Garda Capital Partners,greenhouse,gardacp,3
 FUTO,lever,futo-org,3
 VSP Vision,workday,vsp|wd1|vspvisioncareers,3
 TD Bank,workday,td|wd3|TD_Bank_Careers,3
-Sonos,workday,sonos|wd1|Sonos,2
+Sonos,workday,sonos|wd1|Sonos,3
 Regeneron Pharmaceuticals,workday,regeneron|wd1|Careers,3
-Visa,workday,visa|wd5|Visa,2
+Visa,workday,visa|wd5|Visa,3
 Royal Bank of Canada,workday,rbc|wd3|rbcglobal1,3
 Hive Financial Systems,greenhouse,hivefinancialsystems,3
 Qube Research & Technologies,greenhouse,quberesearchandtechnologies,3
@@ -256,13 +256,13 @@ TELUS Digital,ashby,telus-digital,3
 Skydio,ashby,skydio,3
 Uline,workday,uline|wd1|Uline_Careers,3
 Philips,workday,philips|wd3|jobs-and-careers,3
-CVS Health,workday,cvshealth|wd1|CVS_Health_Careers,2
+CVS Health,workday,cvshealth|wd1|CVS_Health_Careers,3
 Zillow,workday,zillow|wd5|Zillow_Group_External,3
 DriveWealth,greenhouse,drivewealth,3
 OneEthos,greenhouse,oneethos,3
 Redgate,ashby,red-gate,3
 Parallel Wireless,lever,parallelwireless,3
-Ryan,workday,ryan|wd1|RyanCareers,2
+Ryan,workday,ryan|wd1|RyanCareers,3
 Integrate,ashby,integrate,3
 Allstate,workday,allstate|wd5|allstate_careers,3
 Patreon,ashby,patreon,3
@@ -281,7 +281,7 @@ Parsons,workday,parsons|wd5|search,3
 Manulife Financial,workday,manulife|wd3|MFCJH_adminJobs,3
 Jain Global,workday,jainglobal|wd5|ExternalSite,3
 ICF International,workday,icf|wd5|icfexternal_career_site,3
-Humana,workday,humana|wd5|humana_external_career_site,2
+Humana,workday,humana|wd5|humana_external_career_site,3
 Covestro,workday,covestro|wd3|cov_external,3
 Assurant,workday,assurant|wd1|Assurant_Careers,3
 Armadin,ashby,armadin,3
@@ -316,7 +316,7 @@ Flint,ashby,flint,3
 Bedrock Robotics,ashby,bedrock-robotics,3
 Rockwell Automation,workday,rockwellautomation|wd1|External-Rockwell-Automation-Early-Careers,3
 Pacific Life,workday,pacificlife|wd1|PacificLifeCareers,3
-Intel,workday,intel|wd1|external,2
+Intel,workday,intel|wd1|external,3
 Greenheck Group,workday,greenheckgroup|wd5|external,3
 Genesis Molecular AI,ashby,genesis-molecular-ai,3
 Astranis,greenhouse,astranis,3
@@ -339,7 +339,7 @@ AspenTech,workday,aspentech|wd5|aspentech,3
 Workshop,greenhouse,workshop,3
 Pace,ashby,withpace,3
 National Life,greenhouse,nationallifeinsurancecompany,3
-Lowe's,workday,lowes|wd5|LWS_External_CS,2
+Lowe's,workday,lowes|wd5|LWS_External_CS,3
 Guardian Life,workday,guardianlife|wd5|guardian-life-careers,3
 FNBO,workday,firstnational|wd12|fnbocareers,3
 AnaVation,lever,anavationllc,3
@@ -378,7 +378,7 @@ Altar'd State,workday,standoutforgood|wd12|StandOutForGood,3
 Xcel Energy,workday,xcelenergy|wd1|External,3
 RF-SMART,greenhouse,rfsmart,3
 Toyota Research Institute,lever,tri,3
-Vizient,workday,vizient|wd1|Vizient_Careers,2
+Vizient,workday,vizient|wd1|Vizient_Careers,3
 Bose,workday,boseallaboutme|wd503|Bose_Careers,3
 Amgen,workday,amgen|wd1|careers,3
 Samsung Research America,greenhouse,samsungresearchamericainternship,3
@@ -388,11 +388,11 @@ Mosaic,workday,mosaic|wd5|mosaic,3
 Itron,workday,itron|wd5|Early_Careers,3
 CareSource,workday,caresource|wd1|caresource,3
 Divergent Technologies,greenhouse,divergent,3
-Signet Jewelers,workday,signetjewelers|wd1|SignetCorporateCareers,2
+Signet Jewelers,workday,signetjewelers|wd1|SignetCorporateCareers,3
 Marriott Vacations Worldwide,workday,mymvw|wd5|mvw,3
 Strada Education Foundation,lever,stradaeducation,3
 Stratolaunch,greenhouse,stratolaunch,3
-Symbotic,workday,symbotic|wd504|Symbotic,2
+Symbotic,workday,symbotic|wd504|Symbotic,3
 John D. and Catherine T. MacArthur Foundation,workday,macfound|wd1|MAC_FOUND_EXT_CAREERS,3
 Hyster-Yale Materials Handling,workday,hysteryale|wd1|hyster-yalecareers,3
 "Pernod Ricard, créateurs de convivialité",workday,pernodricard|wd3|pernod-ricard,3
@@ -413,7 +413,7 @@ RSM,workday,rsm|wd1|RSMCareers,3
 Johnson & Johnson,workday,jj|wd5|JJ,3
 Pattern,lever,pattern,3
 EQT Corporation,greenhouse,eqtcorporation,3
-KION Group,workday,kiongroup|wd3|KION_SCS,2
+KION Group,workday,kiongroup|wd3|KION_SCS,3
 American Family Insurance Group,workday,amfam|wd1|AmFamGroupInternCareers,3
 KeyBank,workday,keybank|wd5|External_Career_Site,3
 Athene,workday,athene|wd5|athene_careers,3
@@ -435,7 +435,7 @@ DriveTime,workday,drivetime|wd1|DriveTime,3
 Realty Income,workday,realtyincome|wd108|realty_income_careers,3
 Rugged Robotics,greenhouse,ruggedrobotics,3
 Apple Bank,workday,applebank|wd5|applebankcareers,3
-Northwestern Mutual,workday,northwesternmutual|wd5|corporate-careers,2
+Northwestern Mutual,workday,northwesternmutual|wd5|corporate-careers,3
 FHLBank Chicago,workday,fhlbc|wd1|search,3
 Pangram Labs,ashby,pangramlabs,3
 New York Mets,workday,sterlingmets|wd5|Mets,3
@@ -449,14 +449,14 @@ IAT Insurance Group,workday,iatinsurancegroup|wd1|iat,3
 Zekelman Industries,workday,zekelman|wd12|Careers,3
 Excellus BCBS,workday,lthc|wd1|ExcellusBCBSCareers,3
 ONE Finance,ashby,oneapp,3
-Stryker,workday,stryker|wd1|StrykerCareers,2
+Stryker,workday,stryker|wd1|StrykerCareers,3
 NewYork-Presbyterian,workday,nyp|wd1|nypcareers,3
 Gordon Food Service,workday,gfs|wd5|usjobs-gen-gfs,3
 The Brattle Group,greenhouse,thebrattlegroup,3
 Netsmart,workday,ntst|wd1|careers,3
 Flex,workday,flextronics|wd1|Careers,3
-Centene,workday,centene|wd5|Centene_External,2
-The Hartford,workday,thehartford|wd5|Careers_External,2
+Centene,workday,centene|wd5|Centene_External,3
+The Hartford,workday,thehartford|wd5|Careers_External,3
 Republic Airways,workday,rjet|wd108|External_Career_Site,3
 Cerity Partners,workday,ceritypartners|wd12|ceritypartnerscareers,3
 Cyvl,ashby,cyvl,3
@@ -485,7 +485,7 @@ SouthState Bank,workday,southstatebank|wd5|external,3
 Viking Global,greenhouse,vikingglobalinvestors,3
 OCC,workday,theocc|wd5|careers,3
 Five Rings Capital,greenhouse,fiveringsllc,3
-BlackRock,workday,blackrock|wd1|BlackRock_Professional,2
+BlackRock,workday,blackrock|wd1|BlackRock_Professional,3
 Metalenz,ashby,metalenz,3
 Tokyo Electron,workday,tel|wd3|tel-careers,3
 NXP Semiconductors,workday,nxp|wd3|careers,3
@@ -493,7 +493,7 @@ Astro Mechanica,ashby,astro-mechanica,3
 Loft Orbital,lever,loftorbital,2
 HP IQ,greenhouse,hpiq,3
 Parallel Systems,greenhouse,parallel,3
-Jabil,workday,jabil|wd5|Jabil_Careers,2
+Jabil,workday,jabil|wd5|Jabil_Careers,3
 Upscale AI,lever,upscale-ai,3
 Badger Meter,workday,badgermeter|wd5|US_CareerSite,3
 Skyband Systems,ashby,skyband systems,3
@@ -533,7 +533,7 @@ A24,greenhouse,a24,3
 Ab Inbev Growth Group,greenhouse,abinbev,3
 Abacum,ashby,abacum,3
 Abacus Insights,greenhouse,abacusinsights,3
-Abbott,workday,abbott|wd5|abbottcareers,2
+Abbott,workday,abbott|wd5|abbottcareers,3
 Abbyy,greenhouse,abbyy,3
 Abcellera,greenhouse,abcellera,3
 Abercrombie,workday,abercrombie|wd108|anf,3
@@ -858,7 +858,7 @@ Baker Hughes,workday,bakerhughes|wd5|bakerhughes,3
 Bamboohr,greenhouse,bamboohr17,3
 Bandai Namco Entertainment America Inc,greenhouse,bandainamco,3
 Bandwidth,greenhouse,bandwidth,2
-Bank Of America,workday,ghr|wd1|us-emplsv,2
+Bank Of America,workday,ghr|wd1|us-emplsv,3
 Banner Health,workday,bannerhealth|wd108|careers,3
 Banyan Software,greenhouse,banyansoftware,3
 Baptist Health,workday,bhs|wd1|careers,3
@@ -1136,7 +1136,7 @@ Cibc,workday,cibc|wd3|search,3
 Circle Health Group,workday,circlehealth|wd103|chgcareers,3
 Circleci,greenhouse,circleci,3
 Circuithub,ashby,circuithub,3
-Cisco,workday,cisco|wd5|Cisco_Careers,2
+Cisco,workday,cisco|wd5|Cisco_Careers,3
 Cision,greenhouse,cision,3
 Citian,greenhouse,citian,3
 Citrix,workday,tibco|wd5|Cloud_Software_Group,3
@@ -1275,7 +1275,7 @@ Crisp Recruit,greenhouse,crisprecruit,3
 Criteo,workday,criteo|wd3|Criteo_Career_Site,3
 Cro Metrics,greenhouse,crometrics,3
 Cross River,greenhouse,crossriverbank,3
-Crowdstrike,workday,crowdstrike|wd5|crowdstrikecareers,2
+Crowdstrike,workday,crowdstrike|wd5|crowdstrikecareers,3
 Crunchyroll Llc,greenhouse,crunchyroll,3
 Crusoe,ashby,Crusoe,3
 Crux Climate,ashby,cruxclimate,3
@@ -1434,7 +1434,7 @@ Ecoatm Gazelle,greenhouse,ecoatmgazelle,3
 Edmentum,greenhouse,edmentum,3
 Edo,greenhouse,edo,3
 Educate,greenhouse,educate,3
-Edwards Lifesciences,workday,edwards|wd5|EdwardsCareers,2
+Edwards Lifesciences,workday,edwards|wd5|EdwardsCareers,3
 Eei,greenhouse,eei,3
 Efficient Computer,greenhouse,efficientcomputer,3
 Egym,ashby,egym,3
@@ -1531,7 +1531,7 @@ Exein,greenhouse,exeinspa,3
 Exowatt,lever,exowatt,3
 Extend,ashby,extend,3
 Extenteam Client Roles,greenhouse,extenteam,3
-Extra Space Storage,workday,extraspace|wd5|ESS_External,2
+Extra Space Storage,workday,extraspace|wd5|ESS_External,3
 Extrahop,greenhouse,extrahopnetworks,3
 Eye Security,ashby,eye-security,3
 F Schumacher Co,greenhouse,fschumacherco,3
@@ -1588,7 +1588,7 @@ First Student,workday,firststudent|wd1|firststudent,3
 Firstmind,greenhouse,firstmind,3
 Firstprinciples,greenhouse,firstprinciples,3
 Fis Amount,greenhouse,amount,3
-Fiserv,workday,fiserv|wd5|EXT,2
+Fiserv,workday,fiserv|wd5|EXT,3
 Five Below,workday,fivebelow|wd1|fivebelowcareers,3
 Five9,greenhouse,five9,3
 Fivetran,greenhouse,fivetran,3
@@ -1861,7 +1861,7 @@ Hippo Insurance,greenhouse,hippo70,3
 Hippocratic Ai,ashby,Hippocratic AI,3
 Hive,greenhouse,hive,3
 Hivemq,ashby,hivemq,3
-Home Depot,workday,homedepot|wd5|careerdepot,2
+Home Depot,workday,homedepot|wd5|careerdepot,3
 Homebase,ashby,homebase,3
 Homelight,greenhouse,homelight,3
 Hometap,greenhouse,hometap,3
@@ -2001,7 +2001,7 @@ Iovance Biotherapeutics,greenhouse,iovancebiotherapeutics,3
 Iowa Cannabis Company,greenhouse,iowacannabiscompany,3
 Ipsy,greenhouse,personalizedbeautydiscoveryincdbaipsy,3
 Ipx Power Usa Llc,greenhouse,ipxpower,3
-IQVIA,workday,iqvia|wd1|iqvia,2
+IQVIA,workday,iqvia|wd1|iqvia,3
 Isar Aerospace,greenhouse,isaraerospace,3
 Isomorphic Labs,greenhouse,isomorphiclabs,3
 Ispot,greenhouse,ispottv,3
@@ -2416,7 +2416,7 @@ Monzo,greenhouse,monzo,3
 Moog,workday,moog|wd5|moog_external_career_site,3
 Moonlite,greenhouse,moonlite,3
 Morgan Morgan P A,greenhouse,morganmorganjobsapplynow,3
-Morgan Stanley,workday,ms|wd5|External,2
+Morgan Stanley,workday,ms|wd5|External,3
 Morning Brew Inc,lever,morningbrew,3
 Moss New York Llc,greenhouse,mossnewyorkllc,3
 Motherduck,ashby,motherduck,3
@@ -2430,7 +2430,7 @@ Mrbeast,greenhouse,mrbeastyoutube,3
 Mrbeast Contract Jobs,greenhouse,aplayers,3
 Ms Amlin,workday,msamlin|wd3|MSAmlinCareers,3
 Msf,workday,msf|wd3|msf_france_terrain,3
-Mt Bank,workday,mtb|wd5|mtb,2
+Mt Bank,workday,mtb|wd5|mtb,3
 Mthree Recruiting Portal,greenhouse,mthreerecruitingportal,3
 Muck Rack,greenhouse,muckrack,3
 Multiply,ashby,multiply,3
@@ -2810,7 +2810,7 @@ Primary,ashby,primary,3
 Primeintellect,ashby,primeintellect,3
 Primer,ashby,primer,3
 Prior Labs,ashby,prior-labs,3
-Prisma Health,workday,prismahealth|wd5|prismahealthcorporate,2
+Prisma Health,workday,prismahealth|wd5|prismahealthcorporate,3
 Private Equity Insights,greenhouse,privateequityinsights,3
 Private Job Board,greenhouse,hellofreshprivate,3
 Procurify,ashby,procurify,3
@@ -3016,7 +3016,7 @@ Salvation Army,workday,salvationarmy|wd3|Volunteer,3
 Sama,greenhouse,samainc,3
 Sambanova,greenhouse,sambanovasystems,3
 Samlino Group,greenhouse,ceg,3
-Samsung,workday,sec|wd3|Samsung_Careers,2
+Samsung,workday,sec|wd3|Samsung_Careers,3
 Samsung Semiconductor,greenhouse,samsungsemiconductor,3
 San Francisco Aids Foundation,greenhouse,sfaf,3
 San Francisco Campus For Jewish Living,greenhouse,sanfranciscocampusforjewishliving,3
@@ -3161,7 +3161,7 @@ Smartsheet,greenhouse,smartsheet,2
 Smava Gmbh,greenhouse,smavagmbh,3
 Smcp North America Us Canada,greenhouse,smcp,3
 Smithrx,greenhouse,smithrx,3
-Snap,workday,snapchat|wd1|snap,2
+Snap,workday,snapchat|wd1|snap,3
 Snap Mobile Inc,greenhouse,snapmobileinc,3
 Snappy,ashby,snappy,3
 Snorkel Ai,greenhouse,snorkelai,3
@@ -3358,7 +3358,7 @@ Tatari,greenhouse,tatari,3
 Tavus,ashby,tavus,3
 Taxbit,greenhouse,taxbit,3
 Tbhc Delivers,greenhouse,tbhcdelivers,3
-Td Synnex,workday,synnex|wd5|hyvecareers,2
+Td Synnex,workday,synnex|wd5|hyvecareers,3
 Teachable,greenhouse,teachablecareers,3
 Teague,greenhouse,teague,3
 Team Car Care,workday,teamcarcare|wd1|external,3
@@ -3476,7 +3476,7 @@ Trade Republic,greenhouse,traderepublicbank,3
 Trading212,ashby,trading212,3
 Trafigura,workday,trafigura|wd3|TrafiguraCareerSite,3
 Trainline,ashby,trainline,3
-Trane Technologies,workday,tranetechnologies|wd12|Trane_Technologies_Careers,2
+Trane Technologies,workday,tranetechnologies|wd12|Trane_Technologies_Careers,3
 Transcend Inc,greenhouse,transcendinc,3
 Transmit Security,greenhouse,transmitsecurity,3
 Transmutex,lever,transmutex,3
@@ -3612,7 +3612,7 @@ Veracyte,greenhouse,veracyte,3
 Verantos,greenhouse,verantos,3
 Veriff,greenhouse,veriff,3
 Verifone,greenhouse,verifone,3
-Verily,workday,verily|wd1|Verily_Careers,2
+Verily,workday,verily|wd1|Verily_Careers,3
 Verisign,greenhouse,verisign,3
 Verista Inc,greenhouse,veristainc,3
 Verkada,greenhouse,verkada,2
@@ -3717,7 +3717,7 @@ Withdaydream,ashby,withdaydream,3
 Within,greenhouse,agencywithin,3
 Wiz Inc,greenhouse,wizinc,3
 Wolt,greenhouse,wolt,3
-Wolters Kluwer,workday,wk|wd3|External,2
+Wolters Kluwer,workday,wk|wd3|External,3
 Wonder Studios,greenhouse,wonderstudios,3
 Wonderful,ashby,wonderful,3
 Woo X,greenhouse,woo,3
@@ -3861,14 +3861,14 @@ Lovelytics,greenhouse,lovelytics,3
 CSI,workday,csiweb|wd1|CSI_Careers,3
 GE Aerospace,workday,geaerospace|wd5|ge_externalsite,3
 Didero,ashby,didero,3
-AVEVA,workday,aveva|wd3|AVEVA_careers,2
+AVEVA,workday,aveva|wd3|AVEVA_careers,3
 Manhattan Associates,workday,manh|wd5|campus,3
 Maven Securities,greenhouse,emergingtalent,3
-JBT Marel,workday,jbtm|wd108|jbt_marel_career_site,2
+JBT Marel,workday,jbtm|wd108|jbt_marel_career_site,3
 Dillards,greenhouse,dillards,3
 Lanteris Space,workday,intuitivemachines|wd115|lanterisspace,3
 ZettaSquared,ashby,zetta2,2
-RLI,workday,rlicorp|wd1|RLI_Corp_Careers,2
+RLI,workday,rlicorp|wd1|RLI_Corp_Careers,3
 Alltrails,lever,alltrails,3
 Category Labs,ashby,category-labs,3
 Chomps,greenhouse,chompscareers,3
@@ -3880,7 +3880,7 @@ Smcp North America,greenhouse,smcpnorthamerica44hq,3
 Skyryse,greenhouse,skyryse,3
 Andrew Morgan,greenhouse,andrewmorgan,3
 Coinflow,ashby,coinflow,3
-CLA (CliftonLarsonAllen),workday,cliftonlarsonallen|wd115|CLA,2
+CLA (CliftonLarsonAllen),workday,cliftonlarsonallen|wd115|CLA,3
 Isaac Operations,ashby,isaacoperations,3
 Granite Construction,workday,granite|wd1|careers,3
 ERCOT,workday,ercot|wd1|ercot_careers,3
@@ -3918,11 +3918,11 @@ Dexcom,eightfold,dexcom.eightfold.ai|dexcom.com,2
 Infineon Technologies,eightfold,jobs.infineon.com|infineon.com,2
 Eaton,eightfold,eaton.eightfold.ai|eaton.com,2
 MTSI,eightfold,mtsi-va.eightfold.ai|mtsi-va.com,2
-U.S. Bank,workday,usbank|wd1|us_bank_careers,2
+U.S. Bank,workday,usbank|wd1|us_bank_careers,3
 Argonne National Laboratory,workday,argonne|wd1|argonne_careers,3
-Guidewire,workday,guidewire|wd5|external,2
-Rocket,workday,quickenloans|wd5|rocket_careers,2
-SEI,workday,seic|wd1|sei_global_services,2
+Guidewire,workday,guidewire|wd5|external,3
+Rocket,workday,quickenloans|wd5|rocket_careers,3
+SEI,workday,seic|wd1|sei_global_services,3
 Remitly,workday,remitly|wd5|remitly_careers,3
 FICO,workday,fico|wd1|external,3
 Baker Tilly,workday,bakertilly|wd5|btcareers,3
@@ -3936,7 +3936,7 @@ Assembled,ashby,assembledhq,3
 Mountain America Credit Union,workday,macu|wd5|macu_careers,3
 Tessera Labs,ashby,tessera-labs,3
 CreatorIQ,ashby,creatoriq,2
-Smithfield Foods,workday,smithfieldfoods|wd1|careers,2
+Smithfield Foods,workday,smithfieldfoods|wd1|careers,3
 Camunda,ashby,camunda,3
 Tutor Intelligence,lever,tutorintelligence,3
 Reducto,ashby,reducto,2
@@ -3999,32 +3999,32 @@ CodeRabbit,ashby,coderabbit,2
 Handshake,ashby,handshake,2
 Granted,ashby,granted,2
 Judi Health,greenhouse,judihealth,2
-PL Marketing,workday,plmarketing|wd12|PLM,2
+PL Marketing,workday,plmarketing|wd12|PLM,3
 Zefr,ashby,zefr,2
 Parallel Web Systems,ashby,parallel,2
 Mach9,ashby,mach9,3
 Pendar Technologies,greenhouse,pendartechnologies,2
 Worldscape Technology,lever,worldscape-technology,3
 Anori,ashby,Anori,3
-Illinois Tool Works,workday,itw|wd5|External,2
+Illinois Tool Works,workday,itw|wd5|External,3
 Nextpower,workday,nextracker|wd5|nextpower_careers,3
 Kobalt Labs,ashby,Kobalt Labs,3
 ReliaQuest,workday,reliaquest|wd5|ReliaQuest_Careers,3
-RAND Corporation,workday,rand|wd5|External_Career_Site,2
-BlueCross BlueShield of Tennessee,workday,bcbst|wd1|external,2
+RAND Corporation,workday,rand|wd5|External_Career_Site,3
+BlueCross BlueShield of Tennessee,workday,bcbst|wd1|external,3
 Triumph Arcade,ashby,triumph-arcade,3
 Tank Payments,ashby,tank-payments,3
 Metron,greenhouse,metron,3
 Chevron Corporation,workday,chevron|wd5|University,3
-Cadence Campus,workday,cadence|wd1|University_Talent_NCG,2
+Cadence Campus,workday,cadence|wd1|University_Talent_NCG,3
 Early Warning,workday,earlywarning|wd5|earlywarningcareers,3
-DraftKings Campus,workday,draftkings|wd1|campus_career_portal,2
+DraftKings Campus,workday,draftkings|wd1|campus_career_portal,3
 Globus Medical,workday,globusmedical|wd5|GMED_Careers,3
 Redhorse Corporation,lever,redhorsecorp,2
 Travelers,workday,travelers|wd5|External,3
 Snap Finance,workday,snapfinance|wd1|snap_external_careers,3
-Allied World,workday,awac|wd108|AlliedWorld_Careers,2
-Torch Technologies,workday,starfish|wd501|Careers,2
+Allied World,workday,awac|wd108|AlliedWorld_Careers,3
+Torch Technologies,workday,starfish|wd501|Careers,3
 Synergy ECP,lever,synergyecp,3
 Stoke Space,greenhouse,stokespacetechnologies,3
 Lumos (lumos.com),ashby,lumos,2
@@ -4033,23 +4033,23 @@ Comscore,workday,comscore|wd5|External,3
 Northeastern University,workday,northeastern|wd1|careers,3
 Takt,ashby,takt,3
 TextNow,greenhouse,textnowinc,3
-CME Group,workday,cmegroup|wd1|cme_careers,2
-Allegion,workday,allegion|wd5|careers,2
-Iowa State University,workday,isu|wd1|iowastatejobs,2
-SBA Communications,workday,sbasite|wd5|sba_communications_careers,2
-Saab,workday,saabusa|wd1|Saab_careers,2
+CME Group,workday,cmegroup|wd1|cme_careers,3
+Allegion,workday,allegion|wd5|careers,3
+Iowa State University,workday,isu|wd1|iowastatejobs,3
+SBA Communications,workday,sbasite|wd5|sba_communications_careers,3
+Saab,workday,saabusa|wd1|Saab_careers,3
 Varsity Brands,workday,varsitybrands|wd503|ExternalCareerSite,3
 ERG,lever,erg,3
 People Culture Talent,ashby,people-culture-talent,3
-FIS,workday,fis|wd5|SearchJobs,2
+FIS,workday,fis|wd5|SearchJobs,3
 Idler,ashby,idler,3
 Valinor,ashby,valinor,3
 Tenet3,greenhouse,tenet3,3
-Kemper,workday,kemper|wd5|Kemper_Careers,2
+Kemper,workday,kemper|wd5|Kemper_Careers,3
 SEP,lever,sep,3
-Cisive,workday,cisive|wd108|Cisive,2
-Las Vegas Sands,workday,sands|wd1|sands_careers,2
-R1 RCM,workday,r1rcm|wd1|R1RCM,2
+Cisive,workday,cisive|wd108|Cisive,3
+Las Vegas Sands,workday,sands|wd1|sands_careers,3
+R1 RCM,workday,r1rcm|wd1|R1RCM,3
 Elveo,ashby,Elveo,3
 Spectral Labs,ashby,Spectral Labs,3
 Star Catcher,greenhouse,star-catcher,3
@@ -4062,14 +4062,14 @@ Prelim,ashby,prelim,3
 Trunk Tools,ashby,Trunk Tools,3
 Agile Defense,lever,agile-defense,3
 Artera Healthcare,lever,artera-2,3
-Direct Supply,workday,directsupply|wd501|direct-supply-careers,2
+Direct Supply,workday,directsupply|wd501|direct-supply-careers,3
 Build AI,ashby,build-ai,3
 Invesco,workday,invesco|wd1|IVZ,3
 Fantom,lever,fantom-corporation,2
 Ketch,lever,Ketch,3
 Machina Cognita Technologies,ashby,machinacognita,2
 Humanoid,ashby,humanoid,2
-CDK Global,workday,cdk|wd1|CDK,2
+CDK Global,workday,cdk|wd1|CDK,3
 Humble Robotics,lever,humble-robotics,3
 Ande,ashby,ande,2
 Fab2,ashby,Fab2,2
@@ -4091,23 +4091,23 @@ Nova Talent,ashby,nova-talent,3
 Oligo Space,ashby,oligo,3
 Centific,workday,centific|wd1|Centific_Global,3
 Smile Digital Health,lever,smiledigitalhealth,2
-Vinik Sports Group,workday,vsg|wd1|VSG,2
+Vinik Sports Group,workday,vsg|wd1|VSG,3
 Axcelis Technologies,workday,axcelis|wd1|Axcelis,3
 Viridien,workday,cgg|wd103|viridiencareers,3
 Viavi Solutions,workday,viavisolutions|wd1|careers,3
-CDPHP,workday,lthc|wd1|CDPHPCareers,2
-Bracco,workday,bracco|wd103|BraccoCareers,2
-Chamberlain Group,workday,chamberlain|wd1|Chamberlain_Group,2
-Frost Bank,workday,frostbank|wd5|External,2
-ZT Systems,workday,connect|wd1|ztsystemscareers,2
-Northwest Bank,workday,northwest|wd1|Northwest_Careers,2
+CDPHP,workday,lthc|wd1|CDPHPCareers,3
+Bracco,workday,bracco|wd103|BraccoCareers,3
+Chamberlain Group,workday,chamberlain|wd1|Chamberlain_Group,3
+Frost Bank,workday,frostbank|wd5|External,3
+ZT Systems,workday,connect|wd1|ztsystemscareers,3
+Northwest Bank,workday,northwest|wd1|Northwest_Careers,3
 Freedom Technology Solutions Group,greenhouse,freedomconsulting,3
 Within AI,ashby,within.ai,3
 Faropoint,greenhouse,faropoint,2
-Slate Auto,workday,recar|wd108|SLATEcareers,2
+Slate Auto,workday,recar|wd108|SLATEcareers,3
 Deploy (Hive AI),lever,hive,3
 Mural Pay,ashby,careers.mural,3
-Nationwide,workday,nationwide|wd1|Nationwide_Career,2
-American Family Insurance,workday,amfam|wd1|Careers,2
-Inmar Intelligence,workday,inmar|wd1|inmarcareers,2
+Nationwide,workday,nationwide|wd1|Nationwide_Career,3
+American Family Insurance,workday,amfam|wd1|Careers,3
+Inmar Intelligence,workday,inmar|wd1|inmarcareers,3
 Act,ashby,actcareers,2

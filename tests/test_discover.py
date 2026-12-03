@@ -116,3 +116,19 @@ def test_weekly_report_once_a_week(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().out.count("Boards added from job lists this week") == 1
     main.weekly_found(datetime(2026, 12, 7, 4, 0, 30, tzinfo=timezone.utc))
     assert "Boards added from job lists this week: none" in capsys.readouterr().out
+
+
+def test_auto_added_workday_boards_reach_tier_2_only_for_a_recent_role_under_the_cap():
+    from recon import discover
+    from recon.models import Job
+
+    def lj(url, co, posted):
+        return Job("list:" + co, co, "Software Engineer, New Grad", "Austin, TX", url, posted, "list", 2, via="list")
+    jobs = [lj("https://veradigm.wd12.myworkdayjobs.com/VR/job/x", "Veradigm", "2026-11-25"),          # 7 days old
+            lj("https://brambles.wd5.myworkdayjobs.com/Brambles_Careers/job/y", "CHEP", "2026-11-10"),  # 22 days
+            lj("https://thinkbrg.wd5.myworkdayjobs.com/BRG_External_Career_Site/job/z", "BRG", None),     # undated
+            lj("https://jobs.ashbyhq.com/handshake/52be2db3", "Handshake", "2026-11-10")]                 # not Workday
+    tiers = {b["company"]: b["tier"] for b in discover.found_in(jobs, [], "2026-12-02")}
+    assert tiers == {"Veradigm": 2, "CHEP": 3, "BRG": 3, "Handshake": 2}
+    full = [{"company": f"W{i}", "ats": "workday", "slug": f"w{i}|wd1|x", "tier": "2"} for i in range(20)]
+    assert discover.found_in(jobs[:1], full, "2026-12-02")[0]["tier"] == 3   # 20 Workday Tier 2 already

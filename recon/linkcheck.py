@@ -21,11 +21,11 @@ import httpx
 from recon.env import load_env
 from recon.main import HEADERS, quiet
 from recon.sources import (apple, ashby, avature, bytedance, eightfold, google, icims, listings, meta, oracle, smartrecruiters,
-                           successfactors)
+                           successfactors, workday)
 from recon.store import Store
 
 DELAY = 0.3
-PARALLEL = {"workday": 6, "greenhouse": 4, "lever": 3, "ashby": 3, "amazon": 2, "list": 3, "eightfold": 2, "oracle": 2, "meta": 2, "google": 2,
+PARALLEL = {"workday": workday.AT_ONCE, "greenhouse": 4, "lever": 3, "ashby": 3, "amazon": 2, "list": 3, "eightfold": 2, "oracle": 2, "meta": 2, "google": 2,
             "smartrecruiters": 3, "apple": 2, "icims": 3, "bytedance": 2, "avature": 2, "successfactors": 2}   # per site, polite
 SAMPLE = {"workday": 20, "greenhouse": 5, "lever": 5, "ashby": 5, "amazon": 5}
 COLS = ["job_id", "source", "url", "source_ids", "company", "title"]
@@ -209,7 +209,8 @@ async def render_open(jobs: list[dict]) -> dict[str, bool | None]:
 async def api_open(jobs: list[dict], transport=None) -> list[tuple[dict, bool | None]]:
     """is_open for many jobs: a few at a time per site."""
     sems, boards = {s: asyncio.Semaphore(n) for s, n in PARALLEL.items()}, {}
-    async with httpx.AsyncClient(timeout=30, headers=HEADERS, follow_redirects=True, transport=transport) as client:
+    async with httpx.AsyncClient(timeout=30, headers=HEADERS, follow_redirects=True,
+                                 transport=workday.Polite(transport)) as client:
         async def one(job):
             async with sems.get(job["source"], sems["lever"]):
                 try:

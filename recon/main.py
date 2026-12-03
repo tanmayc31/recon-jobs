@@ -25,7 +25,7 @@ COMPANIES = Path(__file__).parent.parent / "config" / "companies.csv"
 REFERRALS = Path(__file__).parent.parent / "config" / "referrals.csv"   # private, gitignored
 HEADERS = {"User-Agent": "recon-jobs/0.2"}
 # Separate lanes: slow Workday tenants (~20s each) can't starve the fast ATSes (~0.1s each)
-PARALLEL = {"workday": 10, "other": 20}
+PARALLEL = {"workday": workday.AT_ONCE, "other": 20}   # Workday: also gated per request (workday.Polite)
 # GitHub kills the job at 15 min (incl. setup). Stop starting companies after DEADLINE,
 # and give any one company at most COMPANY_TIMEOUT, so fetching ends by ~12 min.
 DEADLINE = 10 * 60
@@ -109,22 +109,42 @@ def rotate(companies: list[dict], last: dict[str, str]) -> list[dict]:
 
 
 async def fetch_company(client, sems, company, deadline, outcome):
-    """Jobs, or None if the company failed or wasn't reached in time (not its first run then)."""
+    """Jobs, or None if the company failed or wasn't reached in time (not its first run then).
+    company["result"]: ok / failed / blocked / not reached (the run summary's Workday line)."""
     async with sems["workday" if company["ats"] == "workday" else "other"]:
         if time.monotonic() > deadline:
             outcome["not reached"] += 1
+            company["result"] = "not reached"
             return None
         company["reached"] = True   # started this run: back of the queue next time (rotate)
         try:
             limit = LIST_TIMEOUT if company["ats"] in SLOW else COMPANY_TIMEOUT
             jobs = await asyncio.wait_for(SOURCES[company["ats"]].fetch(client, company), limit)
             outcome["ok"] += 1
+            company["result"] = "ok"
             return jobs
+        except workday.Blocked:
+            # Workday's security check: not scanned, so it stays at the front of the queue
+            outcome["blocked"] += 1
+            company["result"], company["reached"] = "blocked", False
+            return None
         except Exception as e:
             outcome["failed"] += 1
+            company["result"] = "failed"
             detail = "" if quiet() else f" {e}"   # error text can contain URLs
             print(f"⚠️  {company['company']}: {type(e).__name__}{detail}")
             return None
+
+
+def workday_line(companies: list[dict]) -> str | None:
+    """'Workday: ok 41 of 200, blocked 159 (security check at ...)': is Workday's block lifting?"""
+    wd = [c for c in companies if c["ats"] == "workday"]
+    if not wd:
+        return None
+    n = Counter(c.get("result", "not reached") for c in wd)
+    rest = ", ".join(f"{k} {v}" for k, v in n.most_common() if k != "ok")
+    return (f"Workday: ok {n['ok']} of {len(wd)}" + (f", {rest}" if rest else "")
+            + (" (security check: Workday stopped for the rest of this run)" if workday.Polite.stopped else ""))
 
 
 def one_copy(all_jobs: list) -> list:
@@ -183,7 +203,7 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     companies = rotate(companies, last)   # if the time budget runs out, the most recently scanned wait
     sems = {lane: asyncio.Semaphore(n) for lane, n in PARALLEL.items()}
     outcome = Counter()
-    async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=Patient()) as client:
+    async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=Patient(workday.Polite())) as client:
         results = await asyncio.gather(*(
             fetch_company(client, sems, c, started + DEADLINE, outcome) for c in companies))
     # (board, job): a job list's jobs belong to many companies, but its first run is the list's
@@ -283,6 +303,8 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     label += ", recheck" if recheck else ""
     print(f"\nChecked {len(companies)} companies ({label}), {total} jobs in {time.monotonic() - started:.0f}s")
     print("Companies: " + ", ".join(f"{k}: {v}" for k, v in outcome.most_common()))
+    if line := workday_line(companies):
+        print(line)
     print("Skipped by description: " + (", ".join(f"{k}: {v}" for k, v in skipped.most_common()) or "none"))
 
     if unverified:

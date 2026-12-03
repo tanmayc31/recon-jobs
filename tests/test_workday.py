@@ -303,3 +303,54 @@ def test_security_check_page_is_not_retried(monkeypatch):
     except workday.Blocked:
         pass
     assert len(calls) == 1
+
+
+SECURITY_CHECK = httpx.Response(429, headers={"content-type": "text/html; charset=UTF-8"},
+                                text="<html><body>Security Check Enable JavaScript and cookies to continue</body></html>")
+
+
+def test_polite_gate_two_at_a_time_and_spaced(monkeypatch):
+    monkeypatch.setattr(workday, "PAUSE", 0.05)
+    live, peak, starts = [0], [0], []
+
+    class Slow(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            starts.append(asyncio.get_running_loop().time())
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+            await asyncio.sleep(0.1)
+            live[0] -= 1
+            return httpx.Response(200, json={})
+
+    async def go():
+        async with httpx.AsyncClient(transport=workday.Polite(Slow())) as c:
+            await asyncio.gather(*(c.get(f"https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/x/job/{i}")
+                                   for i in range(6)))
+    asyncio.run(go())
+    assert peak[0] == 2
+    assert all(b - a >= 0.045 for a, b in zip(starts, starts[1:]))
+
+
+def test_security_check_stops_all_workday_for_the_run():
+    sent = []
+
+    def handler(req):
+        sent.append(req.url.host)
+        if req.url.host == "bah.wd1.myworkdayjobs.com":
+            return SECURITY_CHECK
+        return httpx.Response(200, json={"jobs": []})
+
+    async def go():
+        async with httpx.AsyncClient(transport=workday.Polite(httpx.MockTransport(handler))) as c:
+            for url in ["https://bah.wd1.myworkdayjobs.com/wday/cxs/bah/bah_jobs/jobs",
+                        "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs",
+                        "https://wd1.myworkdaysite.com/recruiting/wf/WellsFargoJobs"]:
+                try:
+                    await c.post(url, json={})
+                    assert False, "should raise"
+                except workday.Blocked:
+                    pass
+            return (await c.get("https://boards-api.greenhouse.io/v1/boards/stripe/jobs")).status_code
+    assert asyncio.run(go()) == 200                                   # other sites carry on
+    assert sent == ["bah.wd1.myworkdayjobs.com", "boards-api.greenhouse.io"]   # Nvidia, Wells Fargo never asked
+    assert workday.Polite.stopped

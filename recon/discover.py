@@ -23,6 +23,7 @@ from urllib.parse import unquote
 import httpx
 
 from recon.main import COMPANIES, HEADERS
+from recon.sources import workday
 
 JOBRIGHT = "https://raw.githubusercontent.com/jobright-ai/2026-Software-Engineer-New-Grad/master/README.md"
 JOBSEEK = "https://raw.githubusercontent.com/colophon-group/jobseek/main/apps/crawler/data/boards.csv"
@@ -70,10 +71,18 @@ AGGREGATORS = {"jobgether"}
 MAX_FOUND = 10      # new boards checked per run; the rest wait for the next
 
 
+MAX_WORKDAY_T2 = 20   # Workday asks for less: Tier 2 (every 30 min) only for a new-grad role in the last
+WORKDAY_T2_DAYS = 14  # 14 days, at most 20 boards (Workday's security check from Dec 1)
+
+
 def found_in(jobs: list, existing: list[dict], today: str) -> list[dict]:
     """Supported boards behind job-list jobs that Recon doesn't scan yet: Tier 2 when the job was
-    posted in the last 30 days (or the list gives no date; it just surfaced), else Tier 3."""
-    since = (datetime.fromisoformat(today) - timedelta(days=30)).date().isoformat()
+    posted in the last 30 days (or the list gives no date; it just surfaced), else Tier 3. Workday
+    boards: Tier 2 only for a job dated in the last WORKDAY_T2_DAYS, while fewer than MAX_WORKDAY_T2."""
+    day = datetime.fromisoformat(today)
+    since = (day - timedelta(days=30)).date().isoformat()
+    wd_since = (day - timedelta(days=WORKDAY_T2_DAYS)).date().isoformat()
+    wd2 = sum(1 for c in existing if c["ats"] == "workday" and str(c["tier"]) == "2")
     out = []
     for j in jobs:
         b = parse_board(j.url or "")
@@ -82,9 +91,16 @@ def found_in(jobs: list, existing: list[dict], today: str) -> list[dict]:
         ats, slug = b
         if (ats == "workday" and RESTRICTED.search(slug.split("|")[2])) or slug.lower() in AGGREGATORS:
             continue
-        out.append({"company": j.company.strip(), "ats": ats, "slug": slug,
-                    "tier": 2 if not j.posted_at or j.posted_at[:10] >= since else 3})
-    return dedupe(out, existing)
+        tier = 2 if not j.posted_at or j.posted_at[:10] >= since else 3
+        if ats == "workday" and tier == 2:
+            tier = 2 if j.posted_at and j.posted_at[:10] >= wd_since and wd2 < MAX_WORKDAY_T2 else 3
+        out.append({"company": j.company.strip(), "ats": ats, "slug": slug, "tier": tier})
+    out = dedupe(out, existing)
+    for b in out:   # the cap counts boards actually added in this batch
+        if b["ats"] == "workday" and b["tier"] == 2:
+            b["tier"] = 2 if wd2 < MAX_WORKDAY_T2 else 3
+            wd2 += b["tier"] == 2
+    return out
 
 
 async def add_found(jobs: list, existing: list[dict], today: str) -> list[dict]:
@@ -92,7 +108,8 @@ async def add_found(jobs: list, existing: list[dict], today: str) -> list[dict]:
     fresh = found_in(jobs, existing, today)[:MAX_FOUND]
     if not fresh:
         return []
-    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True,
+                                 transport=workday.Polite()) as client:
         sem = asyncio.Semaphore(5)
         ok = await asyncio.gather(*(verify(client, sem, c) for c in fresh))
     return [c for c, good in zip(fresh, ok) if good]
@@ -223,7 +240,8 @@ async def verify(client, sem, c) -> bool:
 async def run(dry_run: bool = False):
     with open(COMPANIES) as f:
         existing = list(csv.DictReader(f))
-    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True,
+                                 transport=workday.Polite()) as client:
         listed = from_list(await list_links(client))
         r = await client.get(JOBSEEK)
         r.raise_for_status()
@@ -268,7 +286,8 @@ async def jobright(dry_run: bool = False) -> list[dict]:
     with open(COMPANIES) as f:
         existing = list(csv.DictReader(f))
     tracked = {k for c in existing for k in sponsors.keys(c["company"])}
-    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True,
+                                 transport=workday.Polite()) as client:
         r = await client.get(JOBRIGHT)
         r.raise_for_status()
         homes = jobright_companies(r.text)

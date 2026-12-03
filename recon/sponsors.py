@@ -25,6 +25,7 @@ from recon.detect import CHECKS
 from recon.discover import JOBSEEK, list_links, parse_board
 from recon.env import load_env
 from recon.main import COMPANIES, HEADERS
+from recon.sources import workday
 from recon.store import Store
 
 SPONSORS = Path(__file__).parent.parent / "config" / "sponsors.csv"
@@ -406,7 +407,7 @@ async def live(client, ats: str, slug: str) -> bool:
 
 async def find_ats(missing: list[dict]):
     """Sets ats / evidence / how (and slug / verified for boards we can poll) on each missing sponsor."""
-    async with httpx.AsyncClient(timeout=30, headers=HEADERS) as client:
+    async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=workday.Polite()) as client:
         boards = (await client.get(JOBSEEK)).text
         links = await list_links(client)
     sources = {"jobseek": jobseek_index(boards), "list": list_index(links)}
@@ -422,7 +423,7 @@ async def find_ats(missing: list[dict]):
                 hits, key=lambda b: (b[0] not in SUPPORTED, b[0] == "custom site"))[0]
 
     sem = asyncio.Semaphore(10)
-    async with httpx.AsyncClient(timeout=15, headers=HEADERS) as client:
+    async with httpx.AsyncClient(timeout=15, headers=HEADERS, transport=workday.Polite()) as client:
         async def resolve(e):
             async with sem:
                 if e.get("ats") not in SUPPORTED and e.get("how") != "checked by hand":
