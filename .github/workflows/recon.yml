@@ -122,7 +122,12 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Browser for job-list jobs on company sites
-        run: pip install playwright==1.65.1 && python -m playwright install --with-deps chromium
+        # Ubuntu's package mirrors time out now and then (Dec 1: the 1-2 lane died here before
+        # scanning). Try twice; without a browser the run goes on and only the page check is skipped
+        continue-on-error: true
+        run: |
+          pip install playwright==1.65.1
+          python -m playwright install --with-deps chromium || (sleep 30 && python -m playwright install --with-deps chromium)
       - name: Close gone jobs (counts only; logs are public)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -144,7 +149,12 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Browser for job-list jobs on company sites
-        run: pip install playwright==1.65.1 && python -m playwright install --with-deps chromium
+        # Ubuntu's package mirrors time out now and then (Dec 1: the 1-2 lane died here before
+        # scanning). Try twice; without a browser the run goes on and only the page check is skipped
+        continue-on-error: true
+        run: |
+          pip install playwright==1.65.1
+          python -m playwright install --with-deps chromium || (sleep 30 && python -m playwright install --with-deps chromium)
       - name: Close gone Best bets and New jobs (counts only; logs are public)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -170,7 +180,12 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Browser for company pages
         if: inputs.lane == 'add'
-        run: pip install playwright==1.65.1 && python -m playwright install --with-deps chromium
+        # Ubuntu's package mirrors time out now and then (Dec 1: the 1-2 lane died here before
+        # scanning). Try twice; without a browser the run goes on and only the page check is skipped
+        continue-on-error: true
+        run: |
+          pip install playwright==1.65.1
+          python -m playwright install --with-deps chromium || (sleep 30 && python -m playwright install --with-deps chromium)
       - name: Add jobs (counts only; logs are public)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

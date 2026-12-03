@@ -358,3 +358,19 @@ def test_best_bets_open_check_reads_only_best_bets_and_new(tmp_path, monkeypatch
     monkeypatch.setattr(linkcheck, "check_open", check_open)
     asyncio.run(linkcheck.recheck_open(best=True))
     assert sorted(seen) == ["greenhouse:co:1", "greenhouse:co:3"]   # the Best bet and the New job
+
+
+def test_browser_that_cannot_launch_is_skipped_not_fatal(monkeypatch, capsys):
+    # Dec 1, 15:00 UTC: Ubuntu's mirrors timed out installing Chromium's fonts. With Playwright installed
+    # but no browser, launch() raises; the run must go on with the page check skipped ("couldn't tell")
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, "playwright", types.ModuleType("playwright"))
+
+    async def no_browser(jobs, wait=6):
+        raise RuntimeError("Executable doesn't exist at /home/runner/.cache/ms-playwright/chromium")
+    monkeypatch.setattr(linkcheck, "render", no_browser)
+    job = {"job_id": "list:1", "source": "list", "url": "https://careers.qualcomm.com/careers/job/446721162271",
+           "title": "Backend Software Engineer"}
+    assert asyncio.run(linkcheck.render_open([job])) == {}
+    assert "Browser check skipped: RuntimeError" in capsys.readouterr().out

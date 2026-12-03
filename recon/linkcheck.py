@@ -197,8 +197,14 @@ async def render_open(jobs: list[dict]) -> dict[str, bool | None]:
         import playwright  # noqa: F401
     except ImportError:
         return {}
+    try:
+        rendered = await render(jobs)
+    except Exception as e:   # Playwright without its browser (the install step failed: Ubuntu's mirrors
+        # timed out on Dec 1, 15:00 UTC, and the 1-2 lane died before scanning): couldn't tell, like no Playwright
+        print(f"Browser check skipped: {type(e).__name__}")
+        return {}
     out = {}
-    for r in await render(jobs):
+    for r in rendered:
         if r["page"] == "ok":
             out[r["job_id"]] = True
         elif r["page"] in ("dead", "no title"):
