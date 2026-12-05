@@ -14,14 +14,15 @@ from recon import chores, eligibility
 from recon.env import load_env
 from recon.filters import classify
 from recon.sources import (amazon, apple, ashby, avature, bytedance, eightfold, gmail, google, greenhouse, icims, lever,
-                           listings, meta, oracle, smartrecruiters, successfactors, workday, workday_alerts)
+                           jobspipe, listings, meta, oracle, smartrecruiters, successfactors, workday,
+                           workday_alerts)
 from recon.store import MISSES_TO_CLOSE, Store, fresh, now
 
 SOURCES = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "workday": workday, "amazon": amazon,
            "listings": listings, "gmail": gmail, "eightfold": eightfold, "oracle": oracle, "meta": meta, "google": google,
            "smartrecruiters": smartrecruiters, "apple": apple, "icims": icims,
            "bytedance": bytedance, "avature": avature, "successfactors": successfactors,
-           "workday_alerts": workday_alerts}
+           "workday_alerts": workday_alerts, "jobspipe": jobspipe}
 COMPANIES = Path(__file__).parent.parent / "config" / "companies.csv"
 REFERRALS = Path(__file__).parent.parent / "config" / "referrals.csv"   # private, gitignored
 HEADERS = {"User-Agent": "recon-jobs/0.2"}

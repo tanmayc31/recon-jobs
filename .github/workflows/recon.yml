@@ -34,7 +34,7 @@ on:
       lane:
         description: "What to check"
         type: choice
-        options: ["1-2", "3-other", "3-workday", "add", "workday-sitemap-test"]
+        options: ["1-2", "3-other", "3-workday", "add", "workday-sitemap-test", "jobspipe-estimate"]
         default: "1-2"
       recheck:
         description: "Re-judge known jobs (after changing filter rules)"
@@ -84,6 +84,7 @@ jobs:
       GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
       GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
       JOBRIGHT_SENDER: ${{ secrets.JOBRIGHT_SENDER }}
+      JOBSPIPE_API_KEY: ${{ secrets.JOBSPIPE_API_KEY }}
 
   tier-3-other:
     needs: gate
@@ -217,6 +218,23 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -m recon.sources.workday_sitemap --test "nvidia|wd5|NVIDIAExternalCareerSite" --pages 2
+
+  jobspipe-estimate:
+    # by hand only, free (JobsPipe's export estimate uses no credits): how many Workday jobs a month
+    # the top companies and all Workday companies would cost, and the plan that covers each
+    if: inputs.lane == 'jobspipe-estimate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          JOBSPIPE_API_KEY: ${{ secrets.JOBSPIPE_API_KEY }}
+        run: python -m recon.sources.jobspipe --estimate
 
   judge:
     needs: [gate, tier-1-2]

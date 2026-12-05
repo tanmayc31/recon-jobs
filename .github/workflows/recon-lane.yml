@@ -29,6 +29,9 @@ on:
         required: false
       JOBRIGHT_SENDER:
         required: false
+      # JobsPipe (recon/sources/jobspipe.py): Workday jobs from its database, Tier 1-2 lane only; optional
+      JOBSPIPE_API_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -64,6 +67,7 @@ jobs:
           GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
           GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
           JOBRIGHT_SENDER: ${{ secrets.JOBRIGHT_SENDER }}
+          JOBSPIPE_API_KEY: ${{ secrets.JOBSPIPE_API_KEY }}
           # Workday alert emails come from <tenant>@myworkday.com; other sender addresses, comma-separated
           WORKDAY_ALERT_SENDERS: ${{ vars.WORKDAY_ALERT_SENDERS }}
           # "1" turns on the personal-use job lists (Simplify, speedyapply); off in a fork
