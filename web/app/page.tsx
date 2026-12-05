@@ -357,11 +357,14 @@ function JobCard({ job, tab, filters, app, google }: {
                 ? "From a GitHub new-grad job list (vanshb03/New-Grad-2027)"
                 : job.via === "email"
                   ? "From a Jobright alert email"
-                  : "You added this job"
+                  : job.via === "alert"
+                    ? "From a Workday job-alert email: no description to check (Workday blocks Recon), so check the requirements yourself"
+                    : "You added this job"
             }
             className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800 dark:bg-sky-900/50 dark:text-sky-300"
           >
-            {job.via === "list" ? "from list" : job.via === "email" ? "from email" : "added by you"}
+            {job.via === "list" ? "from list" : job.via === "email" ? "from email"
+              : job.via === "alert" ? "from Workday alert" : "added by you"}
           </span>
         )}
         {job.closed_at && <Closed at={job.closed_at} />}

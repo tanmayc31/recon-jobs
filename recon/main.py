@@ -14,13 +14,14 @@ from recon import chores, eligibility
 from recon.env import load_env
 from recon.filters import classify
 from recon.sources import (amazon, apple, ashby, avature, bytedance, eightfold, gmail, google, greenhouse, icims, lever,
-                           listings, meta, oracle, smartrecruiters, successfactors, workday)
+                           listings, meta, oracle, smartrecruiters, successfactors, workday, workday_alerts)
 from recon.store import MISSES_TO_CLOSE, Store, fresh, now
 
 SOURCES = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "workday": workday, "amazon": amazon,
            "listings": listings, "gmail": gmail, "eightfold": eightfold, "oracle": oracle, "meta": meta, "google": google,
            "smartrecruiters": smartrecruiters, "apple": apple, "icims": icims,
-           "bytedance": bytedance, "avature": avature, "successfactors": successfactors}
+           "bytedance": bytedance, "avature": avature, "successfactors": successfactors,
+           "workday_alerts": workday_alerts}
 COMPANIES = Path(__file__).parent.parent / "config" / "companies.csv"
 REFERRALS = Path(__file__).parent.parent / "config" / "referrals.csv"   # private, gitignored
 HEADERS = {"User-Agent": "recon-jobs/0.2"}
@@ -259,7 +260,14 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
             continue
         # a company's first run is its existing backlog, not news, unless the site says it was
         # posted in the last few days
-        status = "new" if board in seen or fresh(j.posted_at, now()) else "backlog"
+        status = "new" if board in seen or fresh(j.posted_at, now()) or j.via == "alert" else "backlog"
+        if j.via == "alert":
+            # a Workday alert email: Workday's block leaves no description to judge, so a match on
+            # title and location alone, flagged (an alert is days old at most: always New)
+            flags = flags + [workday_alerts.FLAG]
+            rows.append((j, "match", ", ".join(flags), None, status))
+            kept[j.job_id] = (j, flags, None, status)
+            continue
         if not j.description.strip():
             # the description request failed: can't judge it, so not a match. Hidden from every
             # tab and retried next run (known_jobs skips unverified rows)

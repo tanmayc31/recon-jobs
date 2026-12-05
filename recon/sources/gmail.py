@@ -36,9 +36,16 @@ NOT_JOBS = re.compile(r"unsubscribe|preferences|settings|privacy|terms|help|supp
                       r"x\.com/|instagram\.com|youtube\.com|apps\.apple\.com|play\.google\.com|mailto:", re.I)
 
 
+SIGN_IN = ("GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN")
+
+
+def signed_in() -> bool:
+    """The Gmail sign-in settings are present (Jobright and Workday alerts both need them)."""
+    return all(os.environ.get(k) for k in SIGN_IN)
+
+
 def configured() -> bool:
-    return all(os.environ.get(k) for k in ("GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN",
-                                           "JOBRIGHT_SENDER"))
+    return signed_in() and bool(os.environ.get("JOBRIGHT_SENDER"))
 
 
 async def access_token(client: httpx.AsyncClient) -> str:
@@ -69,9 +76,10 @@ def job_links(message: dict) -> list[str]:
     return list(dict.fromkeys(u for u in links if u.startswith("http") and not NOT_JOBS.search(u)))
 
 
-async def messages(client: httpx.AsyncClient, token: str) -> list[dict]:
+async def messages(client: httpx.AsyncClient, token: str, q: str | None = None) -> list[dict]:
+    """Full messages matching the Gmail search q (default: Jobright's sender, last 3 days)."""
     headers = {"Authorization": f"Bearer {token}"}
-    q = f"from:{os.environ['JOBRIGHT_SENDER']} {WINDOW}"
+    q = q or f"from:{os.environ['JOBRIGHT_SENDER']} {WINDOW}"
     r = await client.get(f"{API}/messages", params={"q": q, "maxResults": MAX_MESSAGES}, headers=headers)
     r.raise_for_status()
     return [(await client.get(f"{API}/messages/{m['id']}", params={"format": "full"}, headers=headers))
