@@ -1,0 +1,113 @@
+"""Workday career sites' public sitemap (the list of job pages a site offers search engines) and each job
+page's JobPosting data (schema.org JSON-LD, what Google for Jobs reads). A different way into Workday
+while its job-search API shows Recon a Security Check page. Never a way around that check: robots.txt is
+obeyed, any Security Check page stops it, and requests go one at a time, slowly.
+
+    python -m recon.sources.workday_sitemap --test nvidia|wd5|NVIDIAExternalCareerSite
+        one test from GitHub Actions: robots.txt, the sitemap, one job page. Prints status codes and
+        counts only (logs are public)
+"""
+import argparse
+import asyncio
+import json
+import re
+import urllib.robotparser
+from xml.etree import ElementTree
+
+import httpx
+
+from recon.sources.workday import BASE, blocked, parse_slug
+from recon.text import strip_html
+
+UA = "recon-jobs/0.2"
+GAP = 3   # seconds between test requests
+LD_JSON = re.compile(r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>', re.S | re.I)
+
+
+def robots(text: str, base: str) -> tuple[urllib.robotparser.RobotFileParser, list[str]]:
+    """robots.txt -> (its rules, the sitemaps it names)."""
+    rp = urllib.robotparser.RobotFileParser(f"{base}/robots.txt")
+    rp.parse(text.splitlines())
+    return rp, rp.site_maps() or []
+
+
+def sitemap_urls(xml: str) -> list[tuple[str, str | None]]:
+    """(page URL, lastmod) for each <url> in a sitemap (namespaces ignored)."""
+    out = []
+    for el in ElementTree.fromstring(xml.encode()).iter():
+        if el.tag.rsplit("}", 1)[-1] == "url":
+            kids = {k.tag.rsplit("}", 1)[-1]: (k.text or "").strip() for k in el}
+            if kids.get("loc"):
+                out.append((kids["loc"], kids.get("lastmod") or None))
+    return out
+
+
+def job_posting(html: str) -> dict | None:
+    """The schema.org JobPosting on a job page, or None."""
+    for block in LD_JSON.findall(html):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        for item in data if isinstance(data, list) else data.get("@graph", [data]):
+            if isinstance(item, dict) and item.get("@type") == "JobPosting":
+                return item
+    return None
+
+
+def describe(status: int, r: httpx.Response | None) -> str:
+    if r is None:
+        return str(status)
+    kind = r.headers.get("content-type", "").split(";")[0]
+    return f"{r.status_code} {kind}" + (" SECURITY CHECK" if blocked(r) else "")
+
+
+async def test(slug: str, transport=None, gap: float = GAP) -> dict:
+    """One polite pass: robots.txt, the sitemap it names (or the site's /siteMap.xml), one job page.
+    Stops at the first Security Check page or robots.txt disallow. Returns what each step got."""
+    tenant, wd, site = parse_slug(slug)
+    base = BASE.format(tenant=tenant, wd=wd)
+    out = {"robots": None, "sitemap": None, "urls": 0, "lastmod": 0, "job_page": None, "jobposting": None}
+    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": UA}, follow_redirects=True,
+                                 transport=transport) as client:
+        r = await client.get(f"{base}/robots.txt")
+        out["robots"] = describe(r.status_code, r)
+        if blocked(r):
+            return out
+        rp, maps = robots(r.text, base) if r.status_code == 200 else (None, [])
+        mine = [m for m in maps if f"/{site}/".lower() in m.lower()] or [f"{base}/{site}/siteMap.xml"]
+        if rp and not rp.can_fetch(UA, mine[0]):
+            out["sitemap"] = "disallowed by robots.txt"
+            return out
+        await asyncio.sleep(gap)
+        r = await client.get(mine[0])
+        out["sitemap"] = describe(r.status_code, r) + ("" if mine[0] in maps else " (not named in robots.txt)")
+        if r.status_code != 200 or blocked(r):
+            return out
+        try:
+            urls = sitemap_urls(r.text)
+        except ElementTree.ParseError:
+            out["sitemap"] += " (not XML)"
+            return out
+        out["urls"], out["lastmod"] = len(urls), sum(1 for _, m in urls if m)
+        jobs = [u for u, _ in urls if "/job/" in u]
+        if not jobs:
+            return out
+        if rp and not rp.can_fetch(UA, jobs[0]):
+            out["job_page"] = "disallowed by robots.txt"
+            return out
+        await asyncio.sleep(gap)
+        r = await client.get(jobs[0])
+        out["job_page"] = describe(r.status_code, r)
+        if r.status_code == 200 and not blocked(r) and (post := job_posting(r.text)):
+            out["jobposting"] = sorted(k for k in post if not k.startswith("@"))
+            out["description_chars"] = len(strip_html(post.get("description")))
+    return out
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--test", required=True, help="tenant|wdN|site")
+    result = asyncio.run(test(p.parse_args().test))
+    for k, v in result.items():
+        print(f"{k}: {v}")

@@ -34,7 +34,7 @@ on:
       lane:
         description: "What to check"
         type: choice
-        options: ["1-2", "3-other", "3-workday", "add"]
+        options: ["1-2", "3-other", "3-workday", "add", "workday-sitemap-test"]
         default: "1-2"
       recheck:
         description: "Re-judge known jobs (after changing filter rules)"
@@ -202,6 +202,21 @@ jobs:
           CANDIDATE_PROFILE: ${{ secrets.CANDIDATE_PROFILE }}
           CI: "true"
         run: python -m recon.prep
+
+  workday-sitemap-test:
+    # by hand only: one polite pass at one Workday site's robots.txt, sitemap and one job page
+    # (recon/sources/workday_sitemap.py). Status codes and counts only; no secrets
+    if: inputs.lane == 'workday-sitemap-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m recon.sources.workday_sitemap --test "nvidia|wd5|NVIDIAExternalCareerSite"
 
   judge:
     needs: [gate, tier-1-2]
