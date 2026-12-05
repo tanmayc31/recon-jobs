@@ -90,12 +90,17 @@ const MIN_BEST_FIT = 70;
 // first published longer ago: an evergreen posting (Otter AI's from Jul 2023), never a Best bet.
 // Keep in step with recon/linkcheck.py EVERGREEN_DAYS
 export const EVERGREEN_DAYS = 90;
+// ...but class hiring ("New Grad", "University/College Grad", "Early Career", "2026"/"2027") is open for the
+// whole recruiting season: evergreen only after SEASON_DAYS (about 9 months). recon/linkcheck.py too
+export const SEASON_DAYS = 270;
+const SEASON = "new[ -]?grad|university grad|college grad|early[ -]career|2026|2027";
 
-/** "evergreen (open since 2023)" when the posting was first published more than EVERGREEN_DAYS ago. */
-export function evergreen(postedOn: string | null): string | null {
+/** "evergreen (open since 2023)" when the posting was first published longer ago than its rule allows. */
+export function evergreen(postedOn: string | null, title = ""): string | null {
   if (!postedOn) return null;
   const days = (Date.now() - new Date(`${postedOn.slice(0, 10)}T00:00:00Z`).getTime()) / 86_400_000;
-  return days > EVERGREEN_DAYS ? `evergreen (open since ${postedOn.slice(0, 4)})` : null;
+  const limit = new RegExp(SEASON, "i").test(title) ? SEASON_DAYS : EVERGREEN_DAYS;
+  return days > limit ? `evergreen (open since ${postedOn.slice(0, 4)})` : null;
 }
 
 function tabWhere(sql: postgres.Sql, tab: Tab) {
@@ -103,7 +108,8 @@ function tabWhere(sql: postgres.Sql, tab: Tab) {
     best: sql`j.decision = 'match' AND j.status IN ('new', 'backlog') AND j.closed_at IS NULL
       AND j.level IN ('entry', 'ii') AND COALESCE(j.min_years, j.ai_years, 0) <= ${MAX_BEST_YEARS}
       AND sp.filings > 0 AND j.fit_score >= ${MIN_BEST_FIT}
-      AND (j.posted_on IS NULL OR j.posted_on::date >= current_date - ${EVERGREEN_DAYS}::int)`,
+      AND (j.posted_on IS NULL OR j.posted_on::date >= current_date - ${EVERGREEN_DAYS}::int
+        OR (j.posted_on::date >= current_date - ${SEASON_DAYS}::int AND j.title ~* ${SEASON}))`,
     // closed jobs (gone from the board, recon/store.py track_listings) leave New, Backlog and
     // Later; Applied keeps them with a "closed" badge
     new: sql`j.decision = 'match' AND j.status = 'new' AND j.closed_at IS NULL`,

@@ -27,12 +27,13 @@ COLS = ["job_id", "company", "title", "status", "reason", "description", "fit_sc
 
 
 def current(store: Store) -> list[dict]:
+    best, params = best_bets()
     return [dict(zip(COLS, r)) for r in store.execute(
         "SELECT j.job_id, j.company, j.title, j.status, j.reason, j.description, j.fit_score, j.ai_skills, j.ai_level,"
-        f" j.ai_domain, j.ai_missing, j.ai_scored_at, CASE WHEN {best_bets()} THEN 1 ELSE 0 END"
+        f" j.ai_domain, j.ai_missing, j.ai_scored_at, CASE WHEN {best} THEN 1 ELSE 0 END"
         " FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company"
         " WHERE j.decision = 'match' AND j.closed_at IS NULL AND j.status IN ('new', 'backlog', 'later')"
-        " AND COALESCE(j.via, '') NOT IN ('you', 'alert') AND COALESCE(j.description, '') <> ''").fetchall()]
+        " AND COALESCE(j.via, '') NOT IN ('you', 'alert') AND COALESCE(j.description, '') <> ''", params).fetchall()]
 
 
 def rejudge(job: dict) -> dict | None:

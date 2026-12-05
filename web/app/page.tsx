@@ -289,7 +289,7 @@ function JobCard({ job, tab, filters, app, google }: {
   const autoSkipped = job.decision === "skip";
   const allFlags = !autoSkipped && job.reason ? job.reason.split(", ") : [];
   const flags = allFlags.filter((f) => !f.startsWith("exp cap"));
-  const old = evergreen(job.posted_on);
+  const old = evergreen(job.posted_on, job.title);
   if (old && job.status !== "applied") flags.push(old);   // kept, but never a Best bet (web/lib/db.ts)
   const cap = expCap(allFlags, job.ai_max_years);
   const edited = updated(job.posted_at, job.site_updated_at);

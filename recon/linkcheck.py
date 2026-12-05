@@ -233,15 +233,24 @@ async def api_open(jobs: list[dict], transport=None) -> list[tuple[dict, bool | 
 # first, checked every 3 hours
 MAX_BEST_YEARS = 3
 EVERGREEN_DAYS = 90   # first published longer ago: an evergreen posting, never a Best bet (web/lib/db.ts too)
+# ...except a class-hiring posting, open for the whole recruiting season (Stripe "Software Engineer, New Grad",
+# Sierra "... (New Grad 2027)", posted Aug-Sep): evergreen only after SEASON_DAYS (about 9 months)
+SEASON_DAYS = 270
+SEASON_WORDS = ["new grad", "new-grad", "newgrad", "university grad", "college grad", "early career", "early-career",
+                "2026", "2027"]
 
 
-def best_bets() -> str:
-    """The dashboard's Best bets tab as SQL (alias j, sponsors sp): open, entry level or SWE II, at most
-    MAX_BEST_YEARS, an H-1B sponsor, fit 70+, first published within EVERGREEN_DAYS."""
-    since = (datetime.now(timezone.utc).date() - timedelta(days=EVERGREEN_DAYS)).isoformat()
+def best_bets() -> tuple[str, tuple]:
+    """The dashboard's Best bets tab as SQL with ? parameters (alias j, sponsors sp): open, entry level or
+    SWE II, at most MAX_BEST_YEARS, an H-1B sponsor, fit 70+, not evergreen."""
+    today = datetime.now(timezone.utc).date()
+    since, season = ((today - timedelta(days=d)).isoformat() for d in (EVERGREEN_DAYS, SEASON_DAYS))
+    seasonal = " OR ".join("LOWER(j.title) LIKE ?" for _ in SEASON_WORDS)
     return ("j.decision = 'match' AND j.status IN ('new', 'backlog') AND j.closed_at IS NULL"
             f" AND j.level IN ('entry', 'ii') AND COALESCE(j.min_years, j.ai_years, 0) <= {MAX_BEST_YEARS}"
-            f" AND sp.filings > 0 AND j.fit_score >= 70 AND (j.posted_on IS NULL OR j.posted_on >= '{since}')")
+            " AND sp.filings > 0 AND j.fit_score >= 70 AND (j.posted_on IS NULL OR j.posted_on >= ?"
+            f" OR (j.posted_on >= ? AND ({seasonal})))",
+            (since, season, *(f"%{w}%" for w in SEASON_WORDS)))
 
 
 # the 3-hourly open check: Best bets and New

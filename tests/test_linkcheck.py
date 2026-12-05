@@ -389,6 +389,15 @@ def test_evergreen_postings_are_not_best_bets(tmp_path):
         s.upsert_many([(Job(jid, "Otter Ai", "Software Engineer, Backend (Product)", "Mountain View, CA", jid,
                             posted, "greenhouse", 2, "2+ years."), "match", None, 2, "new")])
     s.execute("UPDATE jobs SET fit_score = 94, level = 'entry'")
-    best = {r[0] for r in s.execute(
-        f"SELECT j.job_id FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company WHERE {best_bets()}").fetchall()}
-    assert best == {"new", "undated"}   # kept as a match, just never a Best bet
+    where, params = best_bets()
+    best = lambda: {r[0] for r in s.execute(
+        f"SELECT j.job_id FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company WHERE {where}", params).fetchall()}
+    assert best() == {"new", "undated"}   # kept as a match, just never a Best bet
+    # class hiring stays a Best bet for the season: Stripe "Software Engineer, New Grad", first published Aug 31
+    for jid, title, days in [("ng", "Software Engineer, New Grad", 96), ("ng27", "Software Engineer, Agent (New Grad 2027)", 96),
+                             ("ec", "Software Engineer - Early Career", 200), ("ug", "Software Engineer, University Grad", 260),
+                             ("ng-old", "Software Engineer, New Grad", 300), ("plain", "Software Engineer", 96)]:
+        s.upsert_many([(Job(jid, "Otter Ai", title, "Mountain View, CA", jid, (date.today() - timedelta(days=days)).isoformat(),
+                            "greenhouse", 2, "2+ years."), "match", None, 2, "new")])
+    s.execute("UPDATE jobs SET fit_score = 94, level = 'entry'")
+    assert best() == {"new", "undated", "ng", "ng27", "ec", "ug"}   # over 9 months, or no season word: out
