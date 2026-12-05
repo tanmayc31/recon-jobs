@@ -434,3 +434,71 @@ def test_blocked_workday_company_stays_first_in_line(capsys):
     workday.Polite.stopped = True
     assert main.workday_line(companies) == (
         "Workday: ok 1 of 2, blocked 1 (security check: Workday stopped for the rest of this run)")
+
+
+def run_workday(tmp_path, monkeypatch, answers, at):
+    """One 1-2 lane run at `at` with Nvidia (Workday) and Stripe; answers: what each test request gets."""
+    from datetime import datetime
+    from recon.sources import workday
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(main, "load_companies", lambda: [
+        {"company": "Nvidia", "ats": "workday", "slug": "nvidia|wd5|NVIDIAExternalCareerSite", "tier": "1", "referral": ""},
+        {"company": "Stripe", "ats": "greenhouse", "slug": "stripe", "tier": "1", "referral": ""}])
+    asked, tests = [], []
+
+    async def fetch(client, company):
+        asked.append(company["company"])
+        return []
+
+    async def test_request(client, company):
+        assert workday.Polite.paused is None          # the one request may pass the gate
+        tests.append(company["company"])
+        return answers.pop(0)
+    monkeypatch.setattr(main.SOURCES["workday"], "fetch", fetch)
+    monkeypatch.setattr(main.SOURCES["greenhouse"], "fetch", fetch)
+    monkeypatch.setattr(workday, "test_request", test_request)
+    monkeypatch.setattr(main, "Store", lambda url=None: Store(tmp_path / "t.db", url))
+    monkeypatch.setattr(main, "datetime", type("D", (datetime,), {"now": classmethod(lambda c, tz=None: at)}))
+    asyncio.run(main.run({1, 2}))
+    return asked, tests
+
+
+def test_paused_workday_sends_one_test_request_a_day(tmp_path, monkeypatch, capsys):
+    from datetime import datetime, timezone
+    from recon.sources import workday
+    s = Store(tmp_path / "t.db")
+    workday.save_pause(s, "2026-12-01T23:00:00+00:00")
+    s.claim(workday.TEST, "2026-12-04T14:00:00+00:00", "2026-12-04T14:05:00+00:00")   # yesterday's test
+    day = lambda h: datetime(2026, 12, 5, h, tzinfo=timezone.utc)
+    # before 14:00 UTC: Workday isn't asked at all
+    assert run_workday(tmp_path, monkeypatch, [], day(13)) == (["Stripe"], [])
+    out = capsys.readouterr().out
+    assert "paused: 1" in out and "ok: 1" in out
+    assert "Workday: paused since 2026-12-01 23:00 UTC (security check), 1 companies not asked" in out
+    # 14:00: today's one test request; still blocked -> still paused
+    assert run_workday(tmp_path, monkeypatch, [False], day(14)) == (["Stripe"], ["Nvidia"])
+    assert "Workday: still blocked: today's one test request got the security check" in capsys.readouterr().out
+    assert run_workday(tmp_path, monkeypatch, [], day(15)) == (["Stripe"], [])   # once a day
+    # the next day the test gets real data: scanning resumes in that same run, and stays on
+    asked, tests = run_workday(tmp_path, monkeypatch, [True], datetime(2026, 12, 6, 14, 30, tzinfo=timezone.utc))
+    assert sorted(asked) == ["Nvidia", "Stripe"] and tests == ["Nvidia"]
+    out = capsys.readouterr().out
+    assert "Workday: block lifted: today's test request returned real job data" in out
+    assert "Workday: ok 1 of 1" in out
+    assert workday.load_pause(Store(tmp_path / "t.db")) is None
+
+
+def test_security_check_during_a_scan_pauses_workday(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    from recon.sources import workday
+
+    async def blocked(client, company):
+        workday.Polite.stopped = True   # what Polite does on a Security Check page
+        raise workday.Blocked("security check")
+    monkeypatch.setattr(main.SOURCES["workday"], "fetch", blocked)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(main, "load_companies", lambda: [
+        {"company": "Nvidia", "ats": "workday", "slug": "nvidia|wd5|NVIDIAExternalCareerSite", "tier": "1", "referral": ""}])
+    monkeypatch.setattr(main, "Store", lambda url=None: Store(tmp_path / "t.db", url))
+    asyncio.run(main.run({1}))
+    assert workday.load_pause(Store(tmp_path / "t.db"))   # the next runs don't ask Workday

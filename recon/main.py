@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 
-from recon import eligibility
+from recon import chores, eligibility
 from recon.env import load_env
 from recon.filters import classify
 from recon.sources import (amazon, apple, ashby, avature, bytedance, eightfold, gmail, google, greenhouse, icims, lever,
@@ -111,6 +111,10 @@ def rotate(companies: list[dict], last: dict[str, str]) -> list[dict]:
 async def fetch_company(client, sems, company, deadline, outcome):
     """Jobs, or None if the company failed or wasn't reached in time (not its first run then).
     company["result"]: ok / failed / blocked / not reached (the run summary's Workday line)."""
+    if company["ats"] == "workday" and workday.Polite.paused:
+        outcome["paused"] += 1   # Workday's block: not asked, and first in line when it lifts
+        company["result"] = "paused"
+        return None
     async with sems["workday" if company["ats"] == "workday" else "other"]:
         if time.monotonic() > deadline:
             outcome["not reached"] += 1
@@ -141,6 +145,9 @@ def workday_line(companies: list[dict]) -> str | None:
     wd = [c for c in companies if c["ats"] == "workday"]
     if not wd:
         return None
+    if workday.Polite.paused:
+        return (f"Workday: paused since {workday.Polite.paused[:16].replace('T', ' ')} UTC (security check),"
+                f" {len(wd)} companies not asked; one test request a day from {workday.TEST_HOUR}:00 UTC")
     n = Counter(c.get("result", "not reached") for c in wd)
     rest = ", ".join(f"{k} {v}" for k, v in n.most_common() if k != "ok")
     return (f"Workday: ok {n['ok']} of {len(wd)}" + (f", {rest}" if rest else "")
@@ -178,6 +185,23 @@ def weekly_found(t: datetime | None = None):
         store.close()
 
 
+async def daily_test(client, target: dict | None, testing: bool) -> str | None:
+    """While Workday is paused: the run that claimed today's test sends ONE request. Real job data:
+    the pause ends and this run scans Workday as usual. Returns the summary line about it."""
+    if not testing or not target:
+        return None
+    paused, workday.Polite.paused = workday.Polite.paused, None   # let this one request through
+    if await workday.test_request(client, target):
+        store = Store(url=os.environ.get("DATABASE_URL"))
+        workday.save_pause(store, None)
+        store.commit()
+        store.close()
+        return ("Workday: block lifted: today's test request returned real job data, so normal Workday"
+                " scanning resumed this run")
+    workday.Polite.paused = paused
+    return "Workday: still blocked: today's one test request got the security check; next test tomorrow"
+
+
 async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str] | None = None):
     """recheck=True re-fetches descriptions and re-judges every job (after a filter change)."""
     started = time.monotonic()
@@ -199,11 +223,17 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
             if c["ats"] == "listings":
                 c["list_ids"], c["covered"], c["urls"], c["direct"] = list_ids, covered, urls, direct
     last = store.last_runs()
+    # Workday paused after its security check: due a daily test? (claimed, so one lane run a day sends it)
+    t = datetime.now(timezone.utc)
+    testing = (any(c["ats"] == "workday" for c in companies) and workday.load_pause(store) is not None
+               and store.claim(workday.TEST, chores.day_start(t, workday.TEST_HOUR).isoformat(timespec="seconds"),
+                               t.isoformat(timespec="seconds")))
     store.close()
     companies = rotate(companies, last)   # if the time budget runs out, the most recently scanned wait
     sems = {lane: asyncio.Semaphore(n) for lane, n in PARALLEL.items()}
     outcome = Counter()
     async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=Patient(workday.Polite())) as client:
+        test_line = await daily_test(client, workday.test_target(everyone), testing)
         results = await asyncio.gather(*(
             fetch_company(client, sems, c, started + DEADLINE, outcome) for c in companies))
     # (board, job): a job list's jobs belong to many companies, but its first run is the list's
@@ -274,6 +304,7 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     missing = store.just_missed(list(listed))
     store.mark_seen([c["company"] for c, jobs in zip(companies, results) if jobs is not None])
     store.mark_runs([c["company"] for c in companies if c.get("reached")])
+    workday.note_block(store, now())   # a security check this run: pause Workday until a test passes
     store.commit()
     store.close()
     # a job list surfaced a supported board Recon doesn't scan: scan it from now on
@@ -303,8 +334,9 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     label += ", recheck" if recheck else ""
     print(f"\nChecked {len(companies)} companies ({label}), {total} jobs in {time.monotonic() - started:.0f}s")
     print("Companies: " + ", ".join(f"{k}: {v}" for k, v in outcome.most_common()))
-    if line := workday_line(companies):
-        print(line)
+    for line in (test_line, workday_line(companies)):
+        if line:
+            print(line)
     print("Skipped by description: " + (", ".join(f"{k}: {v}" for k, v in skipped.most_common()) or "none"))
 
     if unverified:

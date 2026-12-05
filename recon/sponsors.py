@@ -499,6 +499,7 @@ def report(ranked: list[dict], top: int = TOP):
 
 
 def main(paths: list[str], top: int = TOP):
+    workday.pause_from_db()   # Workday paused (security check): no Workday lookups
     ranked = rank(read_lca(paths))
     print(f"{sum(e['filings'] for e in ranked)} certified H-1B software filings, {len(ranked)} employers")
     with open(COMPANIES) as f:

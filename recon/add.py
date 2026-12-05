@@ -203,6 +203,9 @@ async def add(client: httpx.AsyncClient, url: str) -> tuple[str, str, Job | None
                               "link (where Apply takes you)."), None
     except (LookupError, httpx.HTTPStatusError) as e:
         return "gone", f"Couldn't find an open job there: {e}", None
+    except workday.Blocked:
+        return "failed", ("Workday is blocking automated requests right now (its security check), so Recon"
+                          " can't read this job. Try again after the block lifts."), None
     except httpx.HTTPError as e:
         return "failed", f"Couldn't open the link ({type(e).__name__})", None
     job.via = "you"
@@ -260,6 +263,7 @@ async def run(urls: list[str] | None = None) -> list[dict]:
         store.queue_added(url)
     store.commit()
     queued = store.queued_added()
+    workday.load_pause(store)
     store.close()
     out = []
     async with httpx.AsyncClient(timeout=30, headers=HEADERS, transport=workday.Polite()) as client:

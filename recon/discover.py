@@ -238,6 +238,7 @@ async def verify(client, sem, c) -> bool:
 
 
 async def run(dry_run: bool = False):
+    workday.pause_from_db()   # Workday paused (security check): no Workday lookups
     with open(COMPANIES) as f:
         existing = list(csv.DictReader(f))
     async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True,
@@ -286,6 +287,7 @@ async def jobright(dry_run: bool = False) -> list[dict]:
     with open(COMPANIES) as f:
         existing = list(csv.DictReader(f))
     tracked = {k for c in existing for k in sponsors.keys(c["company"])}
+    workday.pause_from_db()   # Workday paused (security check): no Workday lookups
     async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True,
                                  transport=workday.Polite()) as client:
         r = await client.get(JOBRIGHT)

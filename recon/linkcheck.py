@@ -22,7 +22,7 @@ from recon.env import load_env
 from recon.main import HEADERS, quiet
 from recon.sources import (apple, ashby, avature, bytedance, eightfold, google, icims, listings, meta, oracle, smartrecruiters,
                            successfactors, workday)
-from recon.store import Store
+from recon.store import Store, now
 
 DELAY = 0.3
 PARALLEL = {"workday": workday.AT_ONCE, "greenhouse": 4, "lever": 3, "ashby": 3, "amazon": 2, "list": 3, "eightfold": 2, "oracle": 2, "meta": 2, "google": 2,
@@ -239,6 +239,7 @@ async def recheck_open(transport=None, best: bool = False) -> tuple[int, int]:
     """Daily: every job in New, Backlog and Later through its site's API; close the gone ones.
     best: only Best bets and New (every 3 hours). Returns (checked, closed)."""
     store = Store(url=os.environ.get("DATABASE_URL"))
+    workday.load_pause(store)   # paused: Workday jobs are "couldn't tell", never asked
     where = BEST if best else "(j.decision = 'match' AND j.status IN ('new', 'backlog')) OR j.status = 'later'"
     jobs = [dict(zip(COLS, r)) for r in store.execute(
         f"SELECT {', '.join('j.' + c for c in COLS)} FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company"
@@ -253,6 +254,11 @@ async def recheck_open(transport=None, best: bool = False) -> tuple[int, int]:
         store.commit()
         store.close()
         gone, unknown = gone + len(closing), unknown + sum(1 for _, ok in results if ok is None)
+    if workday.Polite.stopped:   # this check hit Workday's security check: pause Workday everywhere
+        store = Store(url=os.environ.get("DATABASE_URL"))
+        workday.note_block(store, now())
+        store.commit()
+        store.close()
     print(f"Open check: {len(jobs)} jobs in {'Best bets/New' if best else 'New/Backlog/Later'}, {gone} gone and closed,"
           f" {unknown} couldn't be checked")
     return len(jobs), gone

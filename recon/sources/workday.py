@@ -161,8 +161,10 @@ PAUSE = 0.5     # seconds between the starts of two Workday requests: at most 2 
 class Polite(httpx.AsyncBaseTransport):
     """Every Workday request in this process (one GitHub job = one run) goes through one gate:
     AT_ONCE at a time, PAUSE apart. After any tenant's Security Check page, no more Workday requests
-    this run: each raises Blocked without being sent. Other hosts pass straight through."""
+    this run: each raises Blocked without being sent. While Workday is paused (load_pause), none at
+    all. Other hosts pass straight through."""
     stopped = False                 # class-wide: the whole run, every client
+    paused: str | None = None       # since when Workday is paused (from the database), or None
     _gates: dict = {}               # event loop -> (semaphore, lock, [last start])
 
     def __init__(self, inner: httpx.AsyncBaseTransport | None = None):
@@ -178,7 +180,7 @@ class Polite(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request):
         if not WORKDAY_HOST.search(request.url.host):
             return await self.inner.handle_async_request(request)
-        if Polite.stopped:
+        if Polite.stopped or Polite.paused:
             raise Blocked("Workday stopped for this run (security check)", request=request)
         sem, lock, last = self.gate()
         async with sem:
@@ -198,6 +200,64 @@ class Polite(httpx.AsyncBaseTransport):
 
     async def aclose(self):
         await self.inner.aclose()
+
+
+# After a Security Check page Workday is paused: no Workday requests from any lane, open check or
+# Add job, except ONE test request a day (recon.main, from GitHub's runners only). Real job data
+# back: the pause ends and that run scans Workday as usual. Rows in the chores table:
+PAUSED = "workday-paused"   # last_run_at: when the block was seen. No row: not paused
+TEST = "workday-test"       # last_run_at: the last daily test request
+TEST_HOUR = 14              # UTC (9-10 am US Eastern): the first lane run after it sends the test
+
+
+def load_pause(store) -> str | None:
+    """Since when Workday is paused, or None; also sets Polite.paused for this process."""
+    row = store.execute("SELECT last_run_at FROM chores WHERE name = ?", (PAUSED,)).fetchone()
+    Polite.paused = row[0] if row else None
+    return Polite.paused
+
+
+def pause_from_db():
+    """load_pause for scripts without a store of their own (discover, sponsors). No database: not paused."""
+    import os
+    from recon.store import Store
+    try:
+        store = Store(url=os.environ.get("DATABASE_URL"))
+        load_pause(store)
+        store.close()
+    except Exception:
+        pass
+
+
+def save_pause(store, since: str | None):
+    """Pause Workday from `since`, or (None) end the pause."""
+    store.execute("DELETE FROM chores WHERE name = ?", (PAUSED,))
+    if since:
+        store.execute("INSERT INTO chores (name, last_run_at) VALUES (?, ?)", (PAUSED, since))
+    Polite.paused = since
+
+
+def note_block(store, at: str):
+    """A Security Check page this run (Polite.stopped) while not paused: pause Workday from now on."""
+    if Polite.stopped and not Polite.paused:
+        save_pause(store, at)
+
+
+def test_target(companies: list[dict]) -> dict | None:
+    """The company the daily test asks: the first Tier 1 Workday company in companies.csv."""
+    return next((c for c in sorted(companies, key=lambda c: int(c["tier"])) if c["ats"] == "workday"), None)
+
+
+async def test_request(client, company: dict) -> bool:
+    """ONE request (no retries): page 1 of the company's job search, one posting. True only when it
+    returns real job data. Goes through the client's Polite gate, so it must be called unpaused."""
+    tenant, wd, site = parse_slug(company["slug"])
+    try:
+        r = await client.post(f"{BASE.format(tenant=tenant, wd=wd)}/wday/cxs/{tenant}/{site}/jobs",
+                              json={"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""})
+        return r.status_code == 200 and bool(r.json().get("jobPostings"))
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
 
 
 async def search_page(client, api, search, offset, facets=None) -> dict:

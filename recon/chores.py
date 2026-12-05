@@ -10,6 +10,8 @@ backup: by then the chore is usually claimed, and it does nothing.
     best open check    every 3 hours: Best bets and New
     board report       Monday from 04:00 UTC, the first lane run (claimed in recon.main, not here):
                        boards job lists added that week; idle auto-added Tier 2 boards drop to Tier 3
+    Workday test       daily from 14:00 UTC while Workday is paused (claimed in recon.main): the first
+                       lane run with Workday companies sends ONE request; real job data ends the pause
 
     python -m recon.chores --lane 1-2     prints key=true/false lines for $GITHUB_OUTPUT
 """

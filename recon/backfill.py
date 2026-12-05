@@ -31,6 +31,7 @@ async def run(gap: float = GAP, transport=None) -> Counter:
     store = Store(url=os.environ.get("DATABASE_URL"))
     missing = store.undescribed()          # job_id -> company
     known = set(store.known_jobs())
+    workday.load_pause(store)
     store.close()
     names = set(missing.values())
     companies = [c for c in load_companies() if c["company"] in names]

@@ -26,4 +26,5 @@ def workday_gate_open(monkeypatch):
     from recon.sources import workday
     monkeypatch.setattr(workday, "PAUSE", 0)
     monkeypatch.setattr(workday.Polite, "stopped", False)
+    monkeypatch.setattr(workday.Polite, "paused", None)
     monkeypatch.setattr(workday.Polite, "_gates", {})

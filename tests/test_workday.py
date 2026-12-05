@@ -354,3 +354,44 @@ def test_security_check_stops_all_workday_for_the_run():
     assert asyncio.run(go()) == 200                                   # other sites carry on
     assert sent == ["bah.wd1.myworkdayjobs.com", "boards-api.greenhouse.io"]   # Nvidia, Wells Fargo never asked
     assert workday.Polite.stopped
+
+
+def test_daily_test_is_one_request_and_needs_real_job_data():
+    answers = [SECURITY_CHECK,
+               httpx.Response(200, json={"total": 0, "jobPostings": []}),        # an empty answer isn't proof
+               httpx.Response(200, json={"total": 2000, "jobPostings": [posting(
+                   "Software Engineer", "New York, NY", "/job/New-York/SWE_R1", "R1")]})]
+    calls = []
+
+    def handler(req):
+        calls.append(json.loads(req.content))
+        return answers.pop(0)
+
+    async def go():
+        async with httpx.AsyncClient(transport=workday.Polite(httpx.MockTransport(handler))) as c:
+            return [await workday.test_request(c, CO) for _ in range(3)]
+    assert asyncio.run(go()) == [False, False, False]   # after the security check, the rest aren't sent
+    assert len(calls) == 1 and calls[0]["limit"] == 1
+    workday.Polite.stopped = False
+
+    async def again():
+        async with httpx.AsyncClient(transport=workday.Polite(httpx.MockTransport(handler))) as c:
+            return [await workday.test_request(c, CO) for _ in range(2)]
+    assert asyncio.run(again()) == [False, True]
+
+
+def test_paused_workday_sends_nothing():
+    calls = []
+    workday.Polite.paused = "2026-12-01T23:00:00+00:00"
+
+    async def go():
+        async with httpx.AsyncClient(transport=workday.Polite(httpx.MockTransport(
+                lambda r: calls.append(r) or httpx.Response(200, json={})))) as c:
+            await c.get("https://example.com/")   # other sites: as usual
+            try:
+                await c.post("https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/x/jobs")
+                assert False, "should raise"
+            except workday.Blocked:
+                pass
+    asyncio.run(go())
+    assert [r.url.host for r in calls] == ["example.com"]
