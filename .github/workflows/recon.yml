@@ -216,7 +216,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python -m recon.sources.workday_sitemap --test "nvidia|wd5|NVIDIAExternalCareerSite"
+      - run: python -m recon.sources.workday_sitemap --test "nvidia|wd5|NVIDIAExternalCareerSite" --pages 2
 
   judge:
     needs: [gate, tier-1-2]

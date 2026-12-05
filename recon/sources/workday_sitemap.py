@@ -62,7 +62,10 @@ def describe(status: int, r: httpx.Response | None) -> str:
     return f"{r.status_code} {kind}" + (" SECURITY CHECK" if blocked(r) else "")
 
 
-async def test(slug: str, transport=None, gap: float = GAP) -> dict:
+REQ_ID = re.compile(r"_([A-Za-z]*-?\d[\w-]*)$")   # ".../Software-Engineer_JR2008123" -> JR2008123
+
+
+async def test(slug: str, transport=None, gap: float = GAP, pages: int = 1) -> dict:
     """One polite pass: robots.txt, the sitemap it names (or the site's /siteMap.xml), one job page.
     Stops at the first Security Check page or robots.txt disallow. Returns what each step got."""
     tenant, wd, site = parse_slug(slug)
@@ -90,24 +93,34 @@ async def test(slug: str, transport=None, gap: float = GAP) -> dict:
             out["sitemap"] += " (not XML)"
             return out
         out["urls"], out["lastmod"] = len(urls), sum(1 for _, m in urls if m)
+        out["root"] = ElementTree.fromstring(r.text.encode()).tag.rsplit("}", 1)[-1]   # urlset or sitemapindex
+        out["crawl_delay"] = rp.crawl_delay(UA) if rp else None
         jobs = [u for u, _ in urls if "/job/" in u]
-        if not jobs:
-            return out
-        if rp and not rp.can_fetch(UA, jobs[0]):
-            out["job_page"] = "disallowed by robots.txt"
-            return out
-        await asyncio.sleep(gap)
-        r = await client.get(jobs[0])
-        out["job_page"] = describe(r.status_code, r)
-        if r.status_code == 200 and not blocked(r) and (post := job_posting(r.text)):
-            out["jobposting"] = sorted(k for k in post if not k.startswith("@"))
-            out["description_chars"] = len(strip_html(post.get("description")))
+        out["job_urls"] = len(jobs)
+        out["slug_with_req_id"] = sum(1 for u in jobs if REQ_ID.search(u))
+        out["dates"] = []   # datePosted of the first and last job pages: is the list newest first?
+        for i, url in enumerate(jobs[:1] + jobs[-1:] if pages > 1 else jobs[:1]):
+            if rp and not rp.can_fetch(UA, url):
+                out["job_page"] = "disallowed by robots.txt"
+                return out
+            await asyncio.sleep(gap)
+            r = await client.get(url)
+            out["job_page"] = describe(r.status_code, r)
+            if r.status_code != 200 or blocked(r):
+                return out
+            if post := job_posting(r.text):
+                out["dates"].append(post.get("datePosted"))
+                if i == 0:
+                    out["jobposting"] = sorted(k for k in post if not k.startswith("@"))
+                    out["description_chars"] = len(strip_html(post.get("description")))
     return out
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--test", required=True, help="tenant|wdN|site")
-    result = asyncio.run(test(p.parse_args().test))
+    p.add_argument("--pages", type=int, default=1, help="job pages to open: 1, or 2 (first and last)")
+    args = p.parse_args()
+    result = asyncio.run(test(args.test, pages=args.pages))
     for k, v in result.items():
         print(f"{k}: {v}")
