@@ -30,6 +30,10 @@ EXCLUDE = re.compile(
     re.I,
 )
 
+# ...but a title for converting a current consultant or contractor to an employee is a real
+# engineering role (flagged by recon/eligibility.py, not dropped)
+CONVERSION = re.compile(r"\b(consultant|contractor)[\s-]+(to[\s-]+(hire|fte|employee)[\s-]+)?conversion\b", re.I)
+
 # 3. Location
 US = re.compile(
     r"united states|\busa?\b|us[\s-]remote|remote[\s-]*(in\s+)?(us|usa|united states)|"
@@ -131,7 +135,7 @@ def classify(job: Job) -> tuple[bool, list[str]]:
         return False, ["title"]
     if STUDENT.search(t):
         return False, ["intern/co-op"]
-    if m := EXCLUDE.search(t):
+    if m := EXCLUDE.search(CONVERSION.sub(" ", t)):   # "(Consultant Conversion)" isn't a consultant role
         return False, [f"title: {m.group(0).strip()}"]
     if SECURITY_ONLY.search(t) and not re.search(r"software", t, re.I):
         return False, ["title"]

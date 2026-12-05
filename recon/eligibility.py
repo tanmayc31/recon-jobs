@@ -5,6 +5,8 @@ Every skip keeps its reason so nothing disappears silently.
 """
 import re
 
+from recon.filters import CONVERSION
+
 MAX_YEARS = 4  # drop jobs whose minimum ask is above this
 
 # "3+ years", "3-5 years", "3 to 5 years", "five years" ... followed by experience-ish words
@@ -50,7 +52,27 @@ BLOCKERS = {
         r"not\s+eligible\s+for\s+(employment\s+)?(visa\s+)?sponsorship|"          # Genworth
         r"not\s+offering\b[^.]{0,40}?\bsponsorship|"                             # Avride
         r"(does\s+not|doesn't|will\s+not)\s+(now\s+or\s+in\s+the\s+future\s+)?"   # Accenture Federal
-        r"require\s+(visa\s+)?sponsorship",
+        r"require\s+(visa\s+)?sponsorship|"
+        # Student visas and OPT shut out (you're on F-1/OPT): M&T "not open to anyone on an F-1 student
+        # visa including those eligible for CPT/OPT"; Fiserv "temporary visas including ... F-1 (OPT,
+        # CPT, STEM) ... will not be considered"; "No OPT"; "F-1 students are not eligible";
+        # Nationwide "does not participate in the STEM OPT Extension program"
+        r"not\s+open\s+to\s+(anyone|candidates|applicants|individuals|those)?\s*(currently\s+)?on\s+an?\s+f-?1\b|"
+        r"\b(temporary\s+visas?|f-?1)\b[^.]{0,200}?\bwill\s+not\s+be\s+considered|"
+        r"\bno\s+(f-?1\s*/?\s*)?(stem\s+)?(?-i:OPT)\b(?!-)|"   # OPT in capitals: not "opt out"/"opt-in"
+        r"\b(stem\s+)?(?-i:OPT)\b(?!-)[^.]{0,30}?\b(is\s+|are\s+)?not\s+(be\s+)?(accepted|eligible|considered|supported)|"
+        r"\bf-?1\b[^.]{0,60}?\b(not\s+eligible|ineligible|not\s+(be\s+)?(accepted|considered))|"
+        r"not\s+eligible\b[^.]{0,40}?\bf-?1\b|"
+        r"(does\s+not|will\s+not|cannot|doesn't)\s+(participate\s+in|support|accept)\s+(the\s+)?(stem\s+)?(?-i:OPT)\b|"
+        r"(unable|not\s+able)\s+to\s+sponsor\s+student\s+visas?|"
+        # Authorization with no end date or conditions excludes OPT: Entrust "have unrestricted work
+        # authorization for US"; "permanent work authorization required"; Bottomline "authorized to
+        # work in the United States on a full-time basis without restriction". Plain "authorized to
+        # work in the US" is NOT a blocker (OPT is authorization).
+        r"unrestricted\s+(u\.?s\.?\s+)?(work|employment)\s+authori[sz]ation|unrestricted\s+(right|authori[sz]ation)\s+to\s+work|"
+        r"permanent\s+(u\.?s\.?\s+)?(work|employment)\s+authori[sz]ation|permanently\s+authori[sz]ed\s+to\s+work|"
+        r"authori[sz](ed|ation)\s+to\s+work\b[^.]{0,80}?\bwithout\s+(any\s+)?(restrictions?|limitations?)|"
+        r"work\s+authori[sz]ation\s+without\s+(any\s+)?(restrictions?|limitations?)",
         re.I,
     ),
 }
@@ -366,10 +388,19 @@ def software_signals(text: str) -> set[str]:
     return found | ({"go"} if GO.search(text) else set())
 
 
+# A labor-certification posting: the job is usually already filled by the worker the employer is
+# sponsoring (BNY: "THIS NOTICE IS BEING POSTED IN CONNECTION WITH THE FILING OF AN APPLICATION FOR
+# PERMANENT ALIEN LABOR CERTIFICATION"). Flagged, not skipped: you decide
+PERM = re.compile(r"(permanent\s+(alien\s+)?)?labor\s+certification|\bPERM\s+(application|filing|posting|process|case)|"
+                  r"in\s+connection\s+with\s+(the\s+filing\s+of\s+)?an?\s+(PERM|application\s+for\s+permanent)", re.I)
+# Titles for converting a current consultant/contractor to an employee (recon/filters.py keeps them):
+# usually earmarked for that person
+
+
 def check(text: str, title: str = "") -> tuple[bool, str | None, int | None, list[str]]:
     """Returns (ok, skip_reason, min_years, flags)."""
     text = text or ""
-    flags = []
+    flags = (["PERM posting"] if PERM.search(text) else []) + (["conversion role"] if CONVERSION.search(title) else [])
     if TS_SCI.search(text) or (title and CLEARED_TITLE.search(title)) or citizenship_required(text):
         return False, "citizenship/clearance", min_years(text), flags
     for reason, rx in BLOCKERS.items():

@@ -352,3 +352,46 @@ def test_a_citizenship_restriction_is_a_veto_even_when_the_model_misses_it(tmp_p
     s = setup(tmp_path, monkeypatch, [job(1, description=ROBINHOOD)])
     asyncio.run(judge.run(limit=10, pace=0, transport=answering()))   # the model says citizenship: false
     assert row(s, "greenhouse:co:1")[:2] == ("skip", "ai: citizenship/clearance")
+
+
+def test_required_csharp_dotnet_and_big_data_stacks_are_unmet_minimums():
+    from recon.judge import stack_gaps
+    for line, stack in [
+        ("Hands-on experience developing applications with .NET and C#.", "C#/.NET"),               # Humana
+        ("Solid proficiency in C# and .NET, with experience building production services.", "C#/.NET"),   # Topstep
+        ("At least 3 years of experience developing enterprise applications using Java or C#.", "C#/.NET"),  # Schwab
+        ("Microsoft .NET Framework (C#) experience.", "C#/.NET"),                                     # Trane
+        ("1+ years of big data technologies such as AWS, Hadoop, Spark, Pig, Hive, Lucene/SOLR or Storm/Samza "
+         "experience.", "Spark/Hadoop/Scala"),                                                       # Amazon
+        ("Experience with big data systems and related technologies (Spark, Flink, ClickHouse, HBase etc.);",
+         "Spark/Hadoop/Scala"),                                                                      # TikTok
+        ("3+ years of programming experience in Java or Scala.", "Spark/Hadoop/Scala"),               # Apple
+        ("Big data processing: production Spark in PySpark and/or Scala for batch and streaming.",
+         "Spark/Hadoop/Scala"),                                                                      # Modus Create
+    ]:
+        gaps = stack_gaps(f"Minimum qualifications: Bachelor's degree in CS. {line} Strong communication skills.")
+        assert [g.split(":")[0] for g in gaps] == [stack], line
+
+
+def test_stack_lines_that_are_optional_or_offer_your_language_are_not_gaps():
+    from recon.judge import stack_gaps
+    for line in [
+        "Experience programming with at least one modern language such as Python, Ruby, Golang, Java, C++, C#, Rust.",  # Amazon
+        "4+ years technical engineering experience with coding in languages including, but not limited to, C, C++, "
+        "C#, Java, JavaScript, or Python OR equivalent experience.",                                 # Microsoft
+        "Proficiency in at least one programming language such as Java, Golang, Python, Scala, or C++.",   # TikTok
+        "Languages may include C# (.NET 10), Python, and JavaScript/TypeScript.",                     # Cross River
+        "Experience with large-scale data processing systems, preferably Spark.",                      # CHEP
+        "Skills in OOP language such as C# or other JVM language, such as Scala are welcome.",        # PayPay
+        "Our stack includes Scala & Typescript.",                                                     # Robinhood
+        "Experience with Spark is a plus.",
+        "The Extras: Exposure to .NET (C#), AWS, or messaging systems.",                              # Vestwell
+        "Experience contributing to Node.js and/or C# back-end services and relational database solutions.",   # Path Robotics
+        "You will work across C# services and modern web front ends built with Node.js, React, and Next.js.",  # Flexi
+    ]:
+        assert stack_gaps(f"Minimum qualifications: {line} Strong communication skills.") == [], line
+    # preferred section: never a gap
+    assert stack_gaps("Minimum qualifications: Python. Preferred qualifications: C# and .NET; Spark.") == []
+    # the existing language-list rule owns lists of languages (no duplicate gap)
+    assert stack_gaps("Minimum qualifications: 1+ years of designing and developing distributed software applications, "
+                      "tools, systems, and services using: C#, C++, Java, or Perl experience.") == []

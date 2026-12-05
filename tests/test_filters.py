@@ -161,3 +161,11 @@ def test_applied_ai_engineer_is_a_role():
     assert is_match(job("Applied AI Engineer, Software Engineering – Associate"))   # BlackRock
     assert not is_match(job("Senior Applied AI Engineer"))
     assert not is_match(job("Applied AI Strategist"))   # not an engineer
+
+
+def test_consultant_conversion_title_is_kept_but_a_consultant_is_not():
+    # a conversion title is the engineering role itself (flagged in eligibility), not consulting
+    assert classify(Job("x", "Co", "Software Engineer (Consultant Conversion)", "Plano, TX", "", None, "workday", 3))[0]
+    assert classify(Job("x", "Co", "Cloud Engineer - Contractor Conversion", "Remote - USA", "", None, "workday", 3))[0]
+    assert classify(Job("x", "Co", "Software Engineering Consultant", "Plano, TX", "", None, "workday", 3)) == (
+        False, ["title: Consultant"])

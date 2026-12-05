@@ -397,3 +397,74 @@ def test_the_no_degree_rung_of_a_ladder_doesnt_count():
             "experience with at least one of the following: Java, Python, JavaScript, or TypeScript.")
     assert min_years(text) == 2
     assert min_years("Minimum qualifications: 3+ years of backend experience, or 5 years of full-stack experience.") == 5
+
+
+# Work authorization that shuts out F-1/OPT (real postings, Recon's stored descriptions, Dec 2026)
+def test_student_visa_and_opt_exclusions_are_no_sponsorship():
+    for text in [
+        # M&T Bank, Software Engineer - Oracle Cloud Applications (was a match)
+        "The Bank sponsors individuals for TN and H-1B transfers on a case by case basis. Please note that this "
+        "position is not open to anyone on an F-1 student visa including those eligible for CPT/OPT or the Stem OPT "
+        "extension.",
+        # Fiserv, Software Development Engineering - Professional II
+        "Individuals with temporary visas including, but not limited to, F-1 (OPT, CPT, STEM), H-1B, H-2, or TN, or "
+        "any candidate requiring sponsorship, now or in the future, will not be considered.",
+        # Nationwide, Engineer - Software Engineer
+        "This role does not qualify for employer-sponsored work authorization. Nationwide does not participate in "
+        "the Stem OPT Extension program.",
+        # The Hartford, Software Engineer
+        "The company will not support the STEM OPT I-983 Training Plan endorsement for this position.",
+        "Work authorization: No OPT. Must be able to work for us long term.",
+        "F-1 students are not eligible for this role.",
+        "We are unable to sponsor student visas for this position.",
+        "OPT candidates will not be considered for this position.",
+    ]:
+        assert check(text, "Software Engineer")[:2] == (False, "no sponsorship"), text
+
+
+def test_unrestricted_or_permanent_authorization_is_no_sponsorship():
+    for text in [
+        # Entrust, Software Engineer II - Full Stack (was a match)
+        "Must be able to lawfully work within the US and have unrestricted work authorization for US",
+        # Bottomline, Infrastructure Automation Engineer
+        "Candidates must be authorized to work in the United States on a full-time basis without restriction.",
+        # FNBO, Cloud Engineer
+        "Candidates must possess unrestricted work authorization and not require future sponsorship.",
+        "Permanent work authorization in the United States is required.",
+        "Applicants must be permanently authorized to work in the U.S.",
+    ]:
+        assert check(text, "Software Engineer")[:2] == (False, "no sponsorship"), text
+
+
+def test_plain_work_authorization_and_friendly_opt_wording_still_match():
+    for text in [
+        "Candidates must be authorized to work in the United States.",   # OPT is authorization (CLAUDE.md)
+        # Exa: "We're happy to sponsor international candidates (e.g., STEM OPT, OPT, H1B, O1, E3)"
+        "Visas: We're happy to sponsor international candidates (e.g., STEM OPT, OPT, H1B, O1, E3).",
+        "H-1B sponsorship available; OPT/CPT candidates welcome.",          # Goaly
+        # Cummins: CPT/OPT is a condition, not an exclusion
+        "International Student Eligibility (U.S. based roles): F-1 visa students must have approved Curricular "
+        "Practical Training (CPT) or Occupational Practical Training (OPT) before the start date.",
+        # privacy boilerplate that says "opt out" (Braze, Thomson Reuters)
+        "To opt out of AI-assisted review of your application, please click Learn More. If you opt out, your "
+        "application will not be considered any differently.",
+        "Message and data rates may apply. You may opt out at any time. We do not sell data. No opt-in required.",
+        # Amazon Annapurna Labs: an EC2 instance family, not a visa
+        "computing with AWS Graviton and F1 EC2 instances. Applicants are not eligible for relocation.",
+        # Flow Traders: recruiting agencies, not work authorization
+        "resumes sent without a signed search agreement will be deemed free to contact by Flow Traders without any "
+        "restrictions and no placement fee of any kind will be paid.",
+    ]:
+        assert check(text, "Software Engineer")[0], text
+
+
+def test_perm_postings_and_conversion_titles_are_flagged_not_skipped():
+    # BNY, Vice President, Full-Stack Engineer II (skipped for "Vice President", the notice is real)
+    perm = ("Build trading APIs in Python. THIS NOTICE IS BEING POSTED IN CONNECTION WITH THE FILING OF AN "
+            "APPLICATION FOR PERMANENT ALIEN LABOR CERTIFICATION. ANY PERSON MAY PROVIDE DOCUMENTARY EVIDENCE.")
+    ok, reason, _, flags = check(perm, "Full-Stack Engineer II")
+    assert ok and "PERM posting" in flags
+    ok, _, _, flags = check("Build services in Python. 1+ years of experience.",
+                            "Software Engineer (Consultant Conversion)")
+    assert ok and flags == ["conversion role"]
+    assert check("Build services.", "Cloud Engineer - Contractor Conversion")[3] == ["conversion role"]

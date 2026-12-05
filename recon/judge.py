@@ -232,6 +232,52 @@ def language_gaps(description: str) -> list[str]:
     return list(dict.fromkeys(gaps))
 
 
+# Stacks you don't work in. A minimum-qualification line that requires one is unmet, like the
+# language rule above: Meyer "build enterprise applications using ASP.NET, C#, SQL"; Modus Create
+# "big data pipelines using Spark, Scala, EMR, Glue". Not when the line offers one of your languages
+# instead ("Java, Golang, Python, Scala, or C++"), and not on a "plus"/"preferred" line.
+STACKS = {
+    "C#/.NET": re.compile(r"(?<![\w#.+-])(?:c#|asp\.net(?:\s+core)?|\.net(?:\s+(?:core|framework))?|dotnet)(?![\w#])", re.I),
+    "Spark/Hadoop/Scala": re.compile(r"\b(?:py)?spark\b|\bhadoop\b|\bscala\b|\bmapreduce\b|\bhive\b", re.I),
+}
+MINE = re.compile(r"\b(?:python|typescript|javascript|sql|node(?:\.?js)?)\b", re.I)   # Node.js is JavaScript
+ALTERNATIVE = re.compile(r"\bor\b|\bone\s+of\b|\bat\s+least\s+one\b|\bsuch\s+as\b|\be\.?g\.?|\blike\b|\bmay\s+include\b|"
+                         r"\bincluding\b|\b(?:most|any|some)\s+of\b|\bfollowing\b", re.I)
+# a wish or a description of the team's stack, not a requirement: CHEP "preferably Spark", PayPay
+# "C# ... are welcome", Robinhood "Our stack includes Scala & Typescript"
+SOFT_LINE = re.compile(r"\b(plus|preferred|preferabl[ey]|nice\s+to\s+have|bonus|desired|advantage|exposure\s+to|extras|"
+                       r"welcome|our\s+stack|stack\s+includes|we\s+use|you(?:\s+will|'ll)\s+work)\b", re.I)
+# "at least one programming language, such as C#": any language will do
+ANY_LANGUAGE = re.compile(r"\b(at\s+least\s+one|one\s+or\s+more|any)\s+(\(\d\)\s+)?(modern\s+|object[\s-]oriented\s+)?"
+                          r"(programming\s+|coding\s+)?languages?\b", re.I)
+# a requirement line's edges; descriptions often lose their line breaks, so a clause is capped too
+EDGE = re.compile(r"[.;!?](?=\s)|\n|\s[-•·]\s|•")
+CLAUSE = 160
+
+
+def clause(text: str, m: re.Match) -> str:
+    """The requirement line around a match: back and ahead to the nearest edge, CLAUSE chars at most."""
+    lo = max(m.start() - CLAUSE, 0)
+    before = [e.end() for e in EDGE.finditer(text, lo, m.start())]
+    after = EDGE.search(text, m.end(), min(m.end() + CLAUSE, len(text)))
+    return text[before[-1] if before else lo: after.start() if after else m.end() + CLAUSE].strip()
+
+
+def stack_gaps(description: str) -> list[str]:
+    """Minimum-qualification lines that require C#/.NET or a big-data stack: 'C#/.NET: <the line>'."""
+    minimum, gaps = sections(description)["minimum"], []
+    for name, rx in STACKS.items():
+        for m in rx.finditer(minimum):
+            line = clause(minimum, m)
+            if SOFT_LINE.search(line) or ANY_LANGUAGE.search(line) or LANGUAGE_LIST.search(line):
+                continue   # a wish, any language, or a list of languages (language_gaps decides those)
+            if MINE.search(line) and ALTERNATIVE.search(line):
+                continue   # "Java, Golang, Python, Scala, or C++": Python will do
+            gaps.append(f"{name}: {line[:120]}")
+            break          # one line per stack is enough
+    return gaps
+
+
 def with_gaps(a: dict, gaps: list[str]) -> dict:
     """The answer with these language minimums added as unmet (the caps applied again)."""
     known = " ".join(u["requirement"] for u in a["unmet_minimums"]).lower()
@@ -324,7 +370,7 @@ async def judge(client: httpx.AsyncClient, key: str, jobs: list[dict], profile: 
     for a in answers if isinstance(answers, list) else []:
         a = clean(a)
         if a and a["job_id"] in wanted and a["job_id"] not in out:   # unknown or repeated ids ignored
-            a = with_gaps(a, language_gaps(descriptions[a["job_id"]]))
+            a = with_gaps(a, language_gaps(descriptions[a["job_id"]]) + stack_gaps(descriptions[a["job_id"]]))
             if citizenship_required(descriptions[a["job_id"]]):
                 a["citizenship_or_clearance"] = True   # a citizenship restriction is a veto, whatever the model says
             out[a["job_id"]] = a
