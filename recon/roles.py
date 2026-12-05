@@ -37,9 +37,11 @@ def level(title: str, min_years: int | None = None, ai_seniority: str | None = N
         return "entry"
     if SECOND.search(title):
         return "ii"
+    years = min_years if min_years is not None else ai_years
+    if years is not None and years > MAX_ENTRY_YEARS:
+        return "ii"   # HeyGen "Fullstack Software Engineer": 3+ years asked, the AI said "junior"
     if ai_seniority in ("new grad", "junior"):
         return "entry"
-    years = min_years if min_years is not None else ai_years
-    if years is not None and years <= MAX_ENTRY_YEARS:
+    if years is not None:
         return "entry"
     return "ii" if ai_seniority == "mid" else "unknown"

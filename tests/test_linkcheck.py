@@ -374,3 +374,21 @@ def test_browser_that_cannot_launch_is_skipped_not_fatal(monkeypatch, capsys):
            "title": "Backend Software Engineer"}
     assert asyncio.run(linkcheck.render_open([job])) == {}
     assert "Browser check skipped: RuntimeError" in capsys.readouterr().out
+
+
+def test_evergreen_postings_are_not_best_bets(tmp_path):
+    from datetime import date, timedelta
+    from recon.linkcheck import best_bets
+    from recon.models import Job
+    from recon.store import Store
+    s = Store(tmp_path / "t.db")
+    s.replace_sponsors([("Otter Ai", 50, "Otter.ai")])
+    recent = (date.today() - timedelta(days=30)).isoformat()
+    for jid, posted in [("old", "2023-07-25T15:56:09-04:00"), ("new", recent), ("undated", None)]:
+        # Otter AI "Software Engineer, Backend (Product)", first published Jul 25, 2023
+        s.upsert_many([(Job(jid, "Otter Ai", "Software Engineer, Backend (Product)", "Mountain View, CA", jid,
+                            posted, "greenhouse", 2, "2+ years."), "match", None, 2, "new")])
+    s.execute("UPDATE jobs SET fit_score = 94, level = 'entry'")
+    best = {r[0] for r in s.execute(
+        f"SELECT j.job_id FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company WHERE {best_bets()}").fetchall()}
+    assert best == {"new", "undated"}   # kept as a match, just never a Best bet

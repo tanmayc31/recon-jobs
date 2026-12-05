@@ -18,7 +18,7 @@ from collections import defaultdict
 
 from recon import eligibility, judge
 from recon.env import load_env
-from recon.linkcheck import BEST
+from recon.linkcheck import best_bets
 from recon.main import quiet
 from recon.store import Store
 
@@ -29,7 +29,7 @@ COLS = ["job_id", "company", "title", "status", "reason", "description", "fit_sc
 def current(store: Store) -> list[dict]:
     return [dict(zip(COLS, r)) for r in store.execute(
         "SELECT j.job_id, j.company, j.title, j.status, j.reason, j.description, j.fit_score, j.ai_skills, j.ai_level,"
-        f" j.ai_domain, j.ai_missing, j.ai_scored_at, CASE WHEN {BEST} THEN 1 ELSE 0 END"
+        f" j.ai_domain, j.ai_missing, j.ai_scored_at, CASE WHEN {best_bets()} THEN 1 ELSE 0 END"
         " FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company"
         " WHERE j.decision = 'match' AND j.closed_at IS NULL AND j.status IN ('new', 'backlog', 'later')"
         " AND COALESCE(j.via, '') NOT IN ('you', 'alert') AND COALESCE(j.description, '') <> ''").fetchall()]
@@ -60,8 +60,8 @@ def rejudge(job: dict) -> dict | None:
 
 
 def leaves_best(job: dict, ch: dict) -> bool:
-    """In Best bets for its score (New jobs are there whatever the score) and now under its 70."""
-    return bool(job["in_best"]) and job["status"] != "new" and job["fit_score"] >= 70 > ch.get("fit", 100)
+    """In Best bets and now under its fit 70."""
+    return bool(job["in_best"]) and job["fit_score"] >= 70 > ch.get("fit", 100)
 
 
 def report(moves: list[tuple[dict, dict]]) -> list[str]:

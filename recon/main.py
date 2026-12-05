@@ -147,7 +147,7 @@ def workday_line(companies: list[dict]) -> str | None:
     wd = [c for c in companies if c["ats"] == "workday"]
     if not wd:
         return None
-    if workday.Polite.paused:
+    if all(c.get("result") == "paused" for c in wd):   # not asked this run (asked and blocked: counts below)
         return (f"Workday: paused since {workday.Polite.paused[:16].replace('T', ' ')} UTC (security check),"
                 f" {len(wd)} companies not asked; one test request a day from {workday.TEST_HOUR}:00 UTC")
     n = Counter(c.get("result", "not reached") for c in wd)

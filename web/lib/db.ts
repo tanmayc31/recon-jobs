@@ -87,12 +87,23 @@ export type Rating = (typeof RATINGS)[number];
 // Best bets: open, entry level or SWE II with at most MAX_BEST_YEARS required, an H-1B sponsor, fit 70+
 const MAX_BEST_YEARS = 3; // about your years of experience: 3-year roles belong here
 const MIN_BEST_FIT = 70;
+// first published longer ago: an evergreen posting (Otter AI's from Jul 2023), never a Best bet.
+// Keep in step with recon/linkcheck.py EVERGREEN_DAYS
+export const EVERGREEN_DAYS = 90;
+
+/** "evergreen (open since 2023)" when the posting was first published more than EVERGREEN_DAYS ago. */
+export function evergreen(postedOn: string | null): string | null {
+  if (!postedOn) return null;
+  const days = (Date.now() - new Date(`${postedOn.slice(0, 10)}T00:00:00Z`).getTime()) / 86_400_000;
+  return days > EVERGREEN_DAYS ? `evergreen (open since ${postedOn.slice(0, 4)})` : null;
+}
 
 function tabWhere(sql: postgres.Sql, tab: Tab) {
   return {
     best: sql`j.decision = 'match' AND j.status IN ('new', 'backlog') AND j.closed_at IS NULL
       AND j.level IN ('entry', 'ii') AND COALESCE(j.min_years, j.ai_years, 0) <= ${MAX_BEST_YEARS}
-      AND sp.filings > 0 AND j.fit_score >= ${MIN_BEST_FIT}`,
+      AND sp.filings > 0 AND j.fit_score >= ${MIN_BEST_FIT}
+      AND (j.posted_on IS NULL OR j.posted_on::date >= current_date - ${EVERGREEN_DAYS}::int)`,
     // closed jobs (gone from the board, recon/store.py track_listings) leave New, Backlog and
     // Later; Applied keeps them with a "closed" badge
     new: sql`j.decision = 'match' AND j.status = 'new' AND j.closed_at IS NULL`,

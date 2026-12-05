@@ -468,3 +468,12 @@ def test_perm_postings_and_conversion_titles_are_flagged_not_skipped():
                             "Software Engineer (Consultant Conversion)")
     assert ok and flags == ["conversion role"]
     assert check("Build services.", "Cloud Engineer - Contractor Conversion")[3] == ["conversion role"]
+
+
+def test_no_new_visa_sponsorship_with_opt_accepted_is_a_flag():
+    # Clera, Founding Backend Engineer
+    text = ("Health insurance is included. No new visa sponsorship is available. Candidates must already have U.S. "
+            "work authorization; OPT, STEM OPT, H-1B transfers, and TN status are accepted.")
+    ok, reason, _, flags = check(text, "Founding Backend Engineer")
+    assert ok and flags == ["OPT only, no new H-1B"]
+    assert check("No visa sponsorship is available.", "Software Engineer")[:2] == (False, "no sponsorship")   # unchanged

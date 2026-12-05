@@ -32,7 +32,10 @@ def test_level_from_title_then_ai_then_years():
     for t in ["Engineer In Test", "Software Engineer 1.5", "Software Engineer, Infrastructure"]:
         assert level(t) == "unknown", t
     assert level("Software Engineer", min_years=2) == "entry"          # 0-2 years required
-    assert level("Software Engineer", min_years=3) == "unknown"
+    assert level("Software Engineer", min_years=3) == "ii"             # 3+ years: SWE II
+    # HeyGen "Fullstack Software Engineer": 3+ years required, the AI called it "junior": the years win
+    assert level("Fullstack Software Engineer", min_years=3, ai_seniority="junior", ai_years=3) == "ii"
+    assert level("Software Engineer, Backend (Product)", min_years=2, ai_seniority="junior") == "entry"   # Otter
     assert level("Software Engineer", ai_seniority="new grad") == "entry"
     assert level("Software Engineer", ai_seniority="mid") == "ii"
     assert level("Software Engineer II", min_years=1) == "ii"          # the title decides first

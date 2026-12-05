@@ -502,3 +502,15 @@ def test_security_check_during_a_scan_pauses_workday(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "Store", lambda url=None: Store(tmp_path / "t.db", url))
     asyncio.run(main.run({1}))
     assert workday.load_pause(Store(tmp_path / "t.db"))   # the next runs don't ask Workday
+
+
+def test_workday_line_after_a_lifted_test_and_a_new_block():
+    # Dec 5, 14:00: the test got real data, the scan's next request got the security check (re-paused)
+    from recon.sources import workday
+    companies = [{"company": f"C{i}", "ats": "workday", "result": "blocked"} for i in range(696)]
+    workday.Polite.paused, workday.Polite.stopped = "2026-12-05T14:01:05+00:00", True
+    assert main.workday_line(companies) == (
+        "Workday: ok 0 of 696, blocked 696 (security check: Workday stopped for the rest of this run)")
+    for c in companies:
+        c["result"] = "paused"
+    assert main.workday_line(companies).startswith("Workday: paused since 2026-12-05 14:01 UTC")

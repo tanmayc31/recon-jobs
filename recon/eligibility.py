@@ -393,6 +393,10 @@ def software_signals(text: str) -> set[str]:
 # PERMANENT ALIEN LABOR CERTIFICATION"). Flagged, not skipped: you decide
 PERM = re.compile(r"(permanent\s+(alien\s+)?)?labor\s+certification|\bPERM\s+(application|filing|posting|process|case)|"
                   r"in\s+connection\s+with\s+(the\s+filing\s+of\s+)?an?\s+(PERM|application\s+for\s+permanent)", re.I)
+# No new visa sponsorship, but current work authorization (OPT) is fine: Clera "No new visa sponsorship
+# is available. Candidates must already have U.S. work authorization; OPT, STEM OPT, H-1B transfers,
+# and TN status are accepted". Flagged, not skipped: OPT works now, an H-1B later won't be filed
+NO_NEW_H1B = re.compile(r"\bno\s+new\s+(visa\s+|h-?1b\s+|immigration\s+)?sponsorships?\b", re.I)
 # Titles for converting a current consultant/contractor to an employee (recon/filters.py keeps them):
 # usually earmarked for that person
 
@@ -400,7 +404,8 @@ PERM = re.compile(r"(permanent\s+(alien\s+)?)?labor\s+certification|\bPERM\s+(ap
 def check(text: str, title: str = "") -> tuple[bool, str | None, int | None, list[str]]:
     """Returns (ok, skip_reason, min_years, flags)."""
     text = text or ""
-    flags = (["PERM posting"] if PERM.search(text) else []) + (["conversion role"] if CONVERSION.search(title) else [])
+    flags = ((["PERM posting"] if PERM.search(text) else []) + (["conversion role"] if CONVERSION.search(title) else [])
+             + (["OPT only, no new H-1B"] if NO_NEW_H1B.search(text) else []))
     if TS_SCI.search(text) or (title and CLEARED_TITLE.search(title)) or citizenship_required(text):
         return False, "citizenship/clearance", min_years(text), flags
     for reason, rx in BLOCKERS.items():

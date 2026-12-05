@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import os
 import re
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -231,6 +232,19 @@ async def api_open(jobs: list[dict], transport=None) -> list[tuple[dict, bool | 
 # Best bets (web/lib/db.ts tabWhere "best"; keep MAX_BEST_YEARS in step) and New: the jobs you open
 # first, checked every 3 hours
 MAX_BEST_YEARS = 3
+EVERGREEN_DAYS = 90   # first published longer ago: an evergreen posting, never a Best bet (web/lib/db.ts too)
+
+
+def best_bets() -> str:
+    """The dashboard's Best bets tab as SQL (alias j, sponsors sp): open, entry level or SWE II, at most
+    MAX_BEST_YEARS, an H-1B sponsor, fit 70+, first published within EVERGREEN_DAYS."""
+    since = (datetime.now(timezone.utc).date() - timedelta(days=EVERGREEN_DAYS)).isoformat()
+    return ("j.decision = 'match' AND j.status IN ('new', 'backlog') AND j.closed_at IS NULL"
+            f" AND j.level IN ('entry', 'ii') AND COALESCE(j.min_years, j.ai_years, 0) <= {MAX_BEST_YEARS}"
+            f" AND sp.filings > 0 AND j.fit_score >= 70 AND (j.posted_on IS NULL OR j.posted_on >= '{since}')")
+
+
+# the 3-hourly open check: Best bets and New
 BEST = ("j.decision = 'match' AND j.status IN ('new', 'backlog') AND (j.status = 'new' OR (j.level IN ('entry', 'ii')"
         f" AND COALESCE(j.min_years, j.ai_years, 0) <= {MAX_BEST_YEARS} AND sp.filings > 0 AND j.fit_score >= 70))")
 

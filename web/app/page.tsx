@@ -27,6 +27,7 @@ import {
   applicationStats,
   applicationsFor,
   dueApplications,
+  evergreen,
   googleQuota,
   listCompanies,
   listJobs,
@@ -288,6 +289,8 @@ function JobCard({ job, tab, filters, app, google }: {
   const autoSkipped = job.decision === "skip";
   const allFlags = !autoSkipped && job.reason ? job.reason.split(", ") : [];
   const flags = allFlags.filter((f) => !f.startsWith("exp cap"));
+  const old = evergreen(job.posted_on);
+  if (old && job.status !== "applied") flags.push(old);   // kept, but never a Best bet (web/lib/db.ts)
   const cap = expCap(allFlags, job.ai_max_years);
   const edited = updated(job.posted_at, job.site_updated_at);
   // Tab names match statuses: offer every move except "stay here". An auto-skipped job
