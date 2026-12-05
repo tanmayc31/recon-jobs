@@ -6,6 +6,13 @@ obeyed, any Security Check page stops it, and requests go one at a time, slowly.
     python -m recon.sources.workday_sitemap --test nvidia|wd5|NVIDIAExternalCareerSite
         one test from GitHub Actions: robots.txt, the sitemap, one job page. Prints status codes and
         counts only (logs are public)
+
+Tested Dec 5, 2026 (two passes from GitHub, Nvidia): the first got robots.txt (names the sitemap), a
+sitemap of 100 job URLs without lastmod, and a job page whose JobPosting had the title, date, location,
+ID and full description (4,505 characters). Twenty minutes later the second pass got the Security
+Check on robots.txt itself. The sitemap sits behind the same protection as the job-search API, and
+whether a run gets through depends on the runner. Retrying until one does would be getting around the
+block, so this is a test only, not a Recon source.
 """
 import argparse
 import asyncio
