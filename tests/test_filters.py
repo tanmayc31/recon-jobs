@@ -193,3 +193,28 @@ def test_a_place_in_another_country_is_not_us_even_with_an_american_looking_word
                 "SEA, SF, NY, Toronto", "Indianapolis, IN", "Albuquerque, New Mexico", "Cambridge, MA",
                 "Vancouver, United States of America", "New York, London, Toronto, San Francisco"]:
         assert location_status(loc) == "us", loc
+
+
+def test_or_between_places_is_a_separator_in_any_case():
+    # WorldQuant "Software Engineer (Java/Python)": "OR" read as Oregon, and Vietnam wasn't a known country
+    job = Job("x", "WorldQuant", "Software Engineer (Java/Python)", "Hanoi OR Ho Chi Minh City", "", None, "greenhouse", 2)
+    assert classify(job) == (False, ["non-US location"])
+    for loc in ["Pune, IN", "Tel Aviv - IL", "Hamburg Oder Berlin, DE", "CA.ON.Toronto.191 The West Mall",
+                "Jakarta or Kuala Lumpur", "Taipei / Seoul", "Dubai, UAE", "Lagos, Nigeria", "Bucharest, Romania",
+                "Istanbul, Turkey", "Karachi, Pakistan", "Santiago, Chile", "Auckland, New Zealand"]:
+        assert location_status(loc) == "no", loc
+
+
+def test_state_codes_count_only_in_a_state_position():
+    for loc in ["Portland, OR", "Remote - US (CA or NY)", "US-CA-Santa Clara", "NYC (NY), San Francisco (CA) or Paris (FR)",
+                "Austin TX", "TX - Austin", "IL-Bloomington; MN-Lakeville", "Alpharetta GA 3",
+                "Scottsdale AZ - Technology & Digital Commerce Center", "SEA, SF, NY, Toronto", "Columbus, OH"]:
+        assert location_status(loc) == "us", loc
+
+
+def test_americas_wide_remote_is_kept_with_a_location_flag():
+    # Alpaca "Software Engineer - Core Trading"
+    for loc in ["Remote - Americas or EU", "Remote - Americas", "North America"]:
+        assert classify(Job("x", "Alpaca", "Software Engineer - Core Trading", loc, "", None, "greenhouse", 3)) == (
+            True, ["location?"]), loc
+    assert location_status("Remote - Latin America") == "no"

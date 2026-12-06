@@ -40,9 +40,7 @@ US = re.compile(
     r"new york|nyc|san francisco|\bsf\b|seattle|\bsea\b|boston|austin|chicago|denver|atlanta|"
     r"los angeles|bay area|mountain view|palo alto|menlo park|sunnyvale|san jose|bellevue|"
     r"washington|cambridge|san diego|norfolk|kitsap|fayetteville|"
-    # bare state codes in capitals only: Instacart's "Canada - Remote (ON, AB, BC, or NS Only)" read the
-    # word "or" as Oregon (also "Hong Kong or Singapore", "Bangalore or Pune, India")
-    r"(?-i:\b(CA|NY|WA|MA|TX|IL|CO|GA|NC|VA|NJ|OR|AZ|UT|FL|PA|MI|MD)\b)|"
+    # bare state codes: STATE_AT below, only in a state's position
     # full state names: Workday's "Burlington Massachusetts" (State Street) read as non-US without them
     r"\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|district of columbia|"
     r"florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|"
@@ -58,12 +56,6 @@ NON_US = re.compile(
     r"amsterdam|israel|tel aviv|china|emea|apac|latam",
     re.I,
 )
-
-# "Columbus, OH": any state code after a comma, uppercase only ("Remote in Canada" isn't Indiana).
-# US above only knows 18 codes as bare words.
-US_STATE = re.compile(
-    r",\s*(AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|"
-    r"NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b")
 
 # Workday's "ESP - MD - LAS ROZAS": a leading ISO country code, then region and city. Checked
 # before the US words, or "MD" reads as Maryland. Listed codes only: "RTP - ..." and "NYC - ..."
@@ -86,36 +78,77 @@ SECURITY_ONLY = re.compile(r"security engineer", re.I)
 GOV = re.compile(r"us government|\busg\b|\bgov\b|federal|public sector|defense|\bintel\b", re.I)
 
 
-# A listed place that names another country is that country, even when a word in it looks American:
-# Pinterest "Toronto, ON, CA", Snowflake "CA-Ontario-Toronto", Viasat "Remote - Brazil, IN", AVEVA
-# "Cambridge, United Kingdom", Bluelight "Mexicali, Baja California, Mexico". Unless the same place also
-# names the US plainly ("Remote - US or Canada" is two places anyway; "United States / Canada").
-FOREIGN = re.compile(
-    r"\b(canada|united\s+kingdom|uk|england|scotland|wales|india|(?<!new\s)mexico|brazil|germany|france|ireland|"
-    r"poland|spain|portugal|netherlands|israel|china|japan|singapore|australia|switzerland|costa\s+rica|"
-    r"argentina|colombia|philippines|ontario|british\s+columbia|alberta|quebec|nova\s+scotia)\b"
-    r"|(?-i:\b(ON|BC|AB|QC|NS)\b,?\s*CA\b)", re.I)
+# Two-letter state codes, only where a state goes: after a comma ("Portland, OR"), after "US-"
+# ("US-CA-Santa Clara"), in parentheses ("NYC (NY)"), first before a dash ("TX - Austin",
+# "MN-Lakeville"), before a dash or a number ("Scottsdale AZ - Technology Center", "Alpharetta GA 3")
+# or last in a place ("Austin TX"). Never between words: WorldQuant's "Hanoi OR Ho Chi Minh City" read
+# "OR" as Oregon, Instacart's "(ON, AB, BC, or NS Only)" read "or".
+STATES = (r"AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|"
+          r"NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY")
+STATE_AT = re.compile(rf"(?:,\s*|\bUS[-\s]|\(\s*)(?:{STATES})\b|^\s*(?:{STATES})\s*[-–]|"
+                      rf"\b(?:{STATES})(?:\s+[-–]\s|\s+\d)|\b(?:{STATES})\s*\)?\s*$")
+
+# A listed place that names another country (or one of its big cities) is that country, even when a
+# word in it looks American: Pinterest "Toronto, ON, CA", Viasat "Remote - Brazil, IN", AVEVA "Cambridge,
+# United Kingdom", Bluelight "Mexicali, Baja California, Mexico". Unless it also names the US plainly
+# ("United States / Canada"). Cities that share a name with a US city (Vancouver, Dublin, Paris, Warsaw,
+# Melbourne, Rome, Geneva, Cairo, Athens, Lima, Birmingham, ...) are left out.
+FOREIGN_WORDS = (
+    # countries
+    r"canada|united\s+kingdom|uk|great\s+britain|england|scotland|wales|northern\s+ireland|ireland|india|"
+    r"(?<!new\s)mexico|brazil|germany|france|spain|portugal|italy|netherlands|belgium|luxembourg|switzerland|"
+    r"austria|sweden|norway|denmark|finland|iceland|poland|czech(?:ia|\s+republic)?|slovakia|hungary|romania|"
+    r"bulgaria|serbia|croatia|slovenia|bosnia|montenegro|albania|north\s+macedonia|macedonia|greece|cyprus|"
+    r"malta|ukraine|belarus|lithuania|latvia|estonia|moldova|russia|turkey|t[uü]rkiye|israel|uae|"
+    r"united\s+arab\s+emirates|saudi\s+arabia|qatar|bahrain|kuwait|oman|egypt|morocco|tunisia|nigeria|kenya|"
+    r"ghana|ethiopia|rwanda|uganda|south\s+africa|pakistan|bangladesh|sri\s+lanka|nepal|china|hong\s+kong|"
+    r"taiwan|japan|korea|singapore|malaysia|indonesia|thailand|vietnam|viet\s+nam|philippines|cambodia|"
+    r"australia|new\s+zealand|argentina|chile|peru|colombia|ecuador|uruguay|paraguay|bolivia|venezuela|"
+    r"costa\s+rica|panama|guatemala|honduras|el\s+salvador|nicaragua|dominican\s+republic|jamaica|"
+    r"armenia|azerbaijan|kazakhstan|uzbekistan|"
+    # provinces and regions
+    r"ontario|british\s+columbia|alberta|quebec|nova\s+scotia|manitoba|saskatchewan|emea|apac|latam|"
+    r"latin\s+america|south\s+america|central\s+america|europe|eu|"
+    # big cities without a well-known US namesake
+    r"hanoi|ho\s+chi\s+minh(?:\s+city)?|saigon|da\s+nang|bangalore|bengaluru|hyderabad|pune|chennai|mumbai|"
+    r"gurgaon|gurugram|noida|new\s+delhi|kolkata|ahmedabad|toronto|montreal|montr[eé]al|calgary|edmonton|"
+    r"mississauga|munich|m[uü]nchen|frankfurt|hamburg|tokyo|osaka|seoul|taipei|shanghai|beijing|shenzhen|"
+    r"guangzhou|hangzhou|kuala\s+lumpur|jakarta|bangkok|manila|dubai|abu\s+dhabi|riyadh|doha|lagos|nairobi|"
+    r"cape\s+town|johannesburg|istanbul|ankara|krak[oó]w|wroc[lł]aw|gda[nń]sk|prague|praha|budapest|bucharest|"
+    r"cluj|belgrade|sofia|kyiv|kiev|lviv|kharkiv|tallinn|vilnius|riga|amsterdam|rotterdam|madrid|barcelona|"
+    r"lisbon|milan|z[uü]rich|stockholm|oslo|copenhagen|helsinki|tel\s+aviv|haifa|karachi|lahore|islamabad|"
+    r"dhaka|colombo|s[aã]o\s+paulo|rio\s+de\s+janeiro|buenos\s+aires|bogot[aá]|medell[ií]n|mexico\s+city|"
+    r"guadalajara|monterrey|auckland|sydney|edinburgh|glasgow|belfast|mexicali|tijuana")
+FOREIGN = re.compile(rf"\b({FOREIGN_WORDS})\b|(?-i:\b(ON|BC|AB|QC|NS)\b,?\s*CA\b)", re.I)
+NON_US = re.compile(rf"{NON_US.pattern}|\b({FOREIGN_WORDS})\b", re.I)   # place_unknown, recon/add.py
 US_PLAIN = re.compile(
     r"united\s+states|\busa\b|(?-i:\bU\.?S\.?\b)|\bus[\s-]remote|remote[\s-]*(in\s+)?(the\s+)?(us|usa)\b|"
     r"new\s+york|nyc|san\s+francisco|seattle|boston|austin|chicago|denver|atlanta|los\s+angeles|bay\s+area|"
-    r"mountain\s+view|palo\s+alto|menlo\s+park|sunnyvale|san\s+jose|bellevue", re.I)
-# one place each: "Hong Kong or Singapore", "Austin, TX, United States; London, United Kingdom"
-PLACES = re.compile(r";|\||\s+or\s+|\s+/\s+")
+    r"mountain\s+view|palo\s+alto|menlo\s+park|sunnyvale|san\s+jose|bellevue|san\s+diego|(?-i:\bSF\b|\bSEA\b)", re.I)
+# Americas-wide remote ("Remote - Americas", "North America"): may include the US, so kept and flagged
+AMERICAS = re.compile(r"\b(north\s+america|(the\s+)?americas|(?-i:AMER|NORAM|NAMER))\b", re.I)
+# one place each, separators in any case: "Hanoi OR Ho Chi Minh City", "Hong Kong or Singapore",
+# "United States / Canada", "Austin, TX, United States; London, United Kingdom"
+PLACES = re.compile(r"[;|/]|\s+or\s+", re.I)
 
 
 def us_place(part: str) -> bool:
-    return bool(US.search(part) or US_STATE.search(part)) and (bool(US_PLAIN.search(part)) or not FOREIGN.search(part))
+    return bool(US.search(part) or STATE_AT.search(part)) and (bool(US_PLAIN.search(part)) or not FOREIGN.search(part))
 
 
 def location_status(loc: str) -> str:
-    """'us' = names a US place, 'vague' = no real place given, 'no' = somewhere else."""
+    """'us' = names a US place, 'americas' = Americas-wide (may include the US: kept, flagged),
+    'vague' = no real place given, 'no' = somewhere else."""
     loc = loc or ""
     parts = loc.split(";")
     if parts and all(COUNTRY_CODE.match(p) for p in parts):
         return "no"
     loc = ";".join(p for p in parts if not COUNTRY_CODE.match(p))   # a US place elsewhere still wins
-    if any(us_place(p) for p in PLACES.split(loc)):
+    places = PLACES.split(loc)
+    if any(us_place(p) for p in places):
         return "us"              # any US place wins, even if Toronto is also listed
+    if any(AMERICAS.search(p) and not FOREIGN.search(p) for p in places):
+        return "americas"
     if VAGUE.match(loc):
         return "vague"
     return "no"                  # allowlist: unknown cities are treated as non-US
@@ -134,7 +167,7 @@ def with_country(location: str, country: str | None) -> str:
         country = "United States"
     elif len(country) <= 3:
         return location
-    if not country or location_status(location) == "us" or country.lower() in location.lower():
+    if not country or location_status(location) in ("us", "americas") or country.lower() in location.lower():
         return location
     return f"{location}, {country}" if location.strip() else country
 
@@ -170,7 +203,7 @@ def classify(job: Job) -> tuple[bool, list[str]]:
     if loc == "no":
         return False, ["non-US location"]
     flags = []
-    if loc == "vague":
+    if loc in ("vague", "americas"):
         flags.append("location?")
     if GOV.search(t):
         flags.append("gov/clearance?")
