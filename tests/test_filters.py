@@ -1,4 +1,4 @@
-from recon.filters import classify, is_match
+from recon.filters import classify, is_match, location_status
 from recon.models import Job
 
 
@@ -169,3 +169,27 @@ def test_consultant_conversion_title_is_kept_but_a_consultant_is_not():
     assert classify(Job("x", "Co", "Cloud Engineer - Contractor Conversion", "Remote - USA", "", None, "workday", 3))[0]
     assert classify(Job("x", "Co", "Software Engineering Consultant", "Plano, TX", "", None, "workday", 3)) == (
         False, ["title: Consultant"])
+
+
+def test_lowercase_or_is_not_oregon():
+    # Instacart "Software Engineer II - Core Experience, Growth" sat in Best bets: "or" read as OR (Oregon)
+    for loc in ["(Canada - Remote (ON, AB, BC, or NS Only))", "Hong Kong or Singapore", "Hybrid, Bangalore or Pune, India",
+                "London or remote within the UK"]:
+        assert not classify(Job("x", "Instacart", "Software Engineer II - Core Experience, Growth", loc, "", None,
+                                "greenhouse", 1))[0], loc
+    for loc in ["Portland, OR", "Remote - US (CA or NY)", "San Francisco, CA or Remote", "US-CA-Santa Clara"]:
+        assert classify(Job("x", "Co", "Software Engineer", loc, "", None, "greenhouse", 1))[0], loc
+
+
+def test_a_place_in_another_country_is_not_us_even_with_an_american_looking_word():
+    # real stored locations that read as US: "CA"/"IN" as country codes, Cambridge UK, Baja California
+    for loc in ["Toronto, ON, CA", "CA-Ontario-Toronto", "Brampton, Ontario, CA", "Remote - Brazil, IN",
+                "Derry/LondonDerry, United Kingdom; Cambridge, United Kingdom", "Cambridge Office, United Kingdom",
+                "Mexicali, Baja California, Mexico", "United Kingdom - Cambridge"]:
+        assert location_status(loc) == "no", loc
+    # ...but a US place listed beside them still counts, and US look-alikes stay US
+    for loc in ["Cambridge, Cambridgeshire, United Kingdom; Spring, Texas, United States of America",
+                "Remote - US or Canada", "United States / Canada", "Toronto Canada, San Francisco, Remote in US",
+                "SEA, SF, NY, Toronto", "Indianapolis, IN", "Albuquerque, New Mexico", "Cambridge, MA",
+                "Vancouver, United States of America", "New York, London, Toronto, San Francisco"]:
+        assert location_status(loc) == "us", loc

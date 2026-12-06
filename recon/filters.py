@@ -40,7 +40,9 @@ US = re.compile(
     r"new york|nyc|san francisco|\bsf\b|seattle|\bsea\b|boston|austin|chicago|denver|atlanta|"
     r"los angeles|bay area|mountain view|palo alto|menlo park|sunnyvale|san jose|bellevue|"
     r"washington|cambridge|san diego|norfolk|kitsap|fayetteville|"
-    r"\b(ca|ny|wa|ma|tx|il|co|ga|nc|va|nj|or|az|ut|fl|pa|mi|md)\b|"
+    # bare state codes in capitals only: Instacart's "Canada - Remote (ON, AB, BC, or NS Only)" read the
+    # word "or" as Oregon (also "Hong Kong or Singapore", "Bangalore or Pune, India")
+    r"(?-i:\b(CA|NY|WA|MA|TX|IL|CO|GA|NC|VA|NJ|OR|AZ|UT|FL|PA|MI|MD)\b)|"
     # full state names: Workday's "Burlington Massachusetts" (State Street) read as non-US without them
     r"\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|district of columbia|"
     r"florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|"
@@ -84,6 +86,27 @@ SECURITY_ONLY = re.compile(r"security engineer", re.I)
 GOV = re.compile(r"us government|\busg\b|\bgov\b|federal|public sector|defense|\bintel\b", re.I)
 
 
+# A listed place that names another country is that country, even when a word in it looks American:
+# Pinterest "Toronto, ON, CA", Snowflake "CA-Ontario-Toronto", Viasat "Remote - Brazil, IN", AVEVA
+# "Cambridge, United Kingdom", Bluelight "Mexicali, Baja California, Mexico". Unless the same place also
+# names the US plainly ("Remote - US or Canada" is two places anyway; "United States / Canada").
+FOREIGN = re.compile(
+    r"\b(canada|united\s+kingdom|uk|england|scotland|wales|india|(?<!new\s)mexico|brazil|germany|france|ireland|"
+    r"poland|spain|portugal|netherlands|israel|china|japan|singapore|australia|switzerland|costa\s+rica|"
+    r"argentina|colombia|philippines|ontario|british\s+columbia|alberta|quebec|nova\s+scotia)\b"
+    r"|(?-i:\b(ON|BC|AB|QC|NS)\b,?\s*CA\b)", re.I)
+US_PLAIN = re.compile(
+    r"united\s+states|\busa\b|(?-i:\bU\.?S\.?\b)|\bus[\s-]remote|remote[\s-]*(in\s+)?(the\s+)?(us|usa)\b|"
+    r"new\s+york|nyc|san\s+francisco|seattle|boston|austin|chicago|denver|atlanta|los\s+angeles|bay\s+area|"
+    r"mountain\s+view|palo\s+alto|menlo\s+park|sunnyvale|san\s+jose|bellevue", re.I)
+# one place each: "Hong Kong or Singapore", "Austin, TX, United States; London, United Kingdom"
+PLACES = re.compile(r";|\||\s+or\s+|\s+/\s+")
+
+
+def us_place(part: str) -> bool:
+    return bool(US.search(part) or US_STATE.search(part)) and (bool(US_PLAIN.search(part)) or not FOREIGN.search(part))
+
+
 def location_status(loc: str) -> str:
     """'us' = names a US place, 'vague' = no real place given, 'no' = somewhere else."""
     loc = loc or ""
@@ -91,7 +114,7 @@ def location_status(loc: str) -> str:
     if parts and all(COUNTRY_CODE.match(p) for p in parts):
         return "no"
     loc = ";".join(p for p in parts if not COUNTRY_CODE.match(p))   # a US place elsewhere still wins
-    if US.search(loc) or US_STATE.search(loc):
+    if any(us_place(p) for p in PLACES.split(loc)):
         return "us"              # any US place wins, even if Toronto is also listed
     if VAGUE.match(loc):
         return "vague"
