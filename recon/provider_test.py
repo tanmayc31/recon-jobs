@@ -66,11 +66,36 @@ async def run(client: httpx.AsyncClient, actor: str, body: dict, items: int, dol
             "jobs": jobs}
 
 
+async def costs(client: httpx.AsyncClient):
+    """What the latest runs and this month actually cost (charges can post a little after a run ends)."""
+    r = await client.get(f"{API}/actor-runs", params={"desc": 1, "limit": 5})
+    r.raise_for_status()
+    for run in r.json()["data"]["items"]:
+        r2 = await client.get(f"{API}/actor-runs/{run['id']}")
+        r2.raise_for_status()
+        d = r2.json()["data"]
+        print(f"run {d['startedAt'][:16]} {d.get('actId')}: {d['status']}, usage ${d.get('usageTotalUsd')},"
+              f" charged events {d.get('chargedEventCounts')}, pricing {(d.get('pricingInfo') or {}).get('pricingModel')}")
+    r = await client.get(f"{API}/users/me/usage/monthly")
+    if r.status_code == 200:
+        u = r.json()["data"]
+        print(f"this month: ${u.get('totalUsageCreditsUsdAfterVolumeDiscount') or u.get('totalUsageCreditsUsdBeforeVolumeDiscount')}"
+              f" of Apify usage")
+    r = await client.get(f"{API}/users/me/limits")
+    if r.status_code == 200:
+        c = r.json()["data"].get("current", {})
+        print(f"limits: monthly usage so far ${c.get('monthlyUsageUsd')}")
+
+
 async def main() -> int:
     token = os.environ.get("APIFY_TOKEN")
     if not token:
         print("APIFY_TOKEN is not set")
         return 1
+    if "--costs" in sys.argv:
+        async with httpx.AsyncClient(timeout=60, headers={"Authorization": f"Bearer {token}"}) as client:
+            await costs(client)
+        return 0
     OUT.mkdir(exist_ok=True)
     top = load_top()
     async with httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {token}"}) as client:

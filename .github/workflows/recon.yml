@@ -41,7 +41,7 @@ on:
         type: boolean
         default: false
       company:
-        description: "jobspipe-estimate only: one company's free counts (names separated by |)"
+        description: "jobspipe-estimate: one company's free counts (names separated by |); apify-test: costs"
         type: string
         default: ""
 
@@ -259,7 +259,10 @@ jobs:
       - run: pip install -r requirements.txt
       - env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-        run: python -m recon.provider_test
+          COMPANY: ${{ inputs.company }}
+        # company input "costs": only report what the latest runs actually cost (no new run)
+        run: |
+          if [ "$COMPANY" = "costs" ]; then python -m recon.provider_test --costs; else python -m recon.provider_test; fi
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
