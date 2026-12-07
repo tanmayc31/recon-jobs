@@ -1,0 +1,89 @@
+"""By-hand test of Workday job DATABASES on Apify (lane "apify-test", GitHub Actions only): one small,
+capped run each for the top Workday companies (config/workday_top.csv), US software titles. Never an
+actor that scrapes Workday live or through proxies: that would be getting around Workday's block.
+
+Prints the run's cost and counts only (logs are public; the token is never printed). The jobs go to
+apify-results/<actor>.json, uploaded as a short-lived workflow artifact for the spot check.
+
+    APIFY_TOKEN    GitHub secret
+"""
+import asyncio
+import json
+import os
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import httpx
+
+from recon.sources.jobspipe import load_top
+
+API = "https://api.apify.com/v2"
+OUT = Path("apify-results")
+DAYS = 30
+SINCE = (date.today() - timedelta(days=DAYS)).isoformat()
+TITLES_OUT = ["Senior", "Sr", "Staff", "Principal", "Lead", "Manager", "Director", "Intern", "Architect"]
+
+
+def runs(top: list[dict]) -> dict[str, tuple[dict, int, float]]:
+    """actor -> (input, most jobs, most dollars). Both stay under $1 together."""
+    names = [n for r in top for n in r["names"]]
+    return {
+        # Fantastic.jobs: a database of Workday postings; no date filter (we count the last 30 days);
+        # 200 jobs is its minimum run, $0.002 a job on Apify's free plan
+        "fantastic-jobs~workday-jobs-api": ({
+            "limit": 200, "organizationSearch": [f"{n}:*" for n in names],
+            "titleSearch": ["Software:*", "Developer:*", "Full Stack:*", "Fullstack:*", "Cloud Engineer:*"],
+            "titleExclusionSearch": TITLES_OUT, "locationSearch": ["United States"], "descriptionType": "text",
+        }, 200, 0.45),
+        # jobo.world: a database of Workday postings checked daily; $0.004 a job on the free plan, so 100
+        "jobo.world~workday-jobs-scraper-api": ({
+            "queries": ["Software Engineer", "Software Developer", "Developer", "Full Stack Engineer", "Cloud Engineer"],
+            "locations": ["United States"], "companies_include": names, "posted_after": SINCE,
+            "page_size": 100, "description_format": "markdown",
+        }, 100, 0.45),
+    }
+
+
+async def run(client: httpx.AsyncClient, actor: str, body: dict, items: int, dollars: float) -> dict:
+    """Start the actor with Apify's own caps (maxItems, maxTotalChargeUsd), wait, return the run and jobs."""
+    r = await client.post(f"{API}/acts/{actor}/runs", json=body,
+                          params={"maxItems": items, "maxTotalChargeUsd": dollars, "waitForFinish": 60})
+    r.raise_for_status()
+    run = r.json()["data"]
+    for _ in range(40):   # up to ~10 more minutes
+        if run["status"] not in ("READY", "RUNNING"):
+            break
+        r = await client.get(f"{API}/actor-runs/{run['id']}", params={"waitForFinish": 15})
+        r.raise_for_status()
+        run = r.json()["data"]
+    jobs = []
+    if run.get("defaultDatasetId"):
+        r = await client.get(f"{API}/datasets/{run['defaultDatasetId']}/items", params={"clean": 1, "limit": items})
+        r.raise_for_status()
+        jobs = r.json()
+    return {"status": run["status"], "usd": run.get("usageTotalUsd"), "charged": run.get("chargedEventCounts"),
+            "jobs": jobs}
+
+
+async def main() -> int:
+    token = os.environ.get("APIFY_TOKEN")
+    if not token:
+        print("APIFY_TOKEN is not set")
+        return 1
+    OUT.mkdir(exist_ok=True)
+    top = load_top()
+    async with httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {token}"}) as client:
+        for actor, (body, items, dollars) in runs(top).items():
+            try:
+                res = await run(client, actor, body, items, dollars)
+            except httpx.HTTPStatusError as e:   # status only: the URL carries no token, the body might
+                print(f"{actor}: HTTP {e.response.status_code}")
+                continue
+            (OUT / f"{actor}.json").write_text(json.dumps(res["jobs"]))
+            print(f"{actor}: {res['status']}, {len(res['jobs'])} jobs, cost ${res['usd']} (charged: {res['charged']})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

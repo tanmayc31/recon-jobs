@@ -34,7 +34,7 @@ on:
       lane:
         description: "What to check"
         type: choice
-        options: ["1-2", "3-other", "3-workday", "add", "workday-sitemap-test", "jobspipe-estimate"]
+        options: ["1-2", "3-other", "3-workday", "add", "workday-sitemap-test", "jobspipe-estimate", "apify-test"]
         default: "1-2"
       recheck:
         description: "Re-judge known jobs (after changing filter rules)"
@@ -243,6 +243,29 @@ jobs:
         run: |
           if [ -n "$COMPANY" ]; then python -m recon.sources.jobspipe --company "$COMPANY"
           else python -m recon.sources.jobspipe --estimate --coverage; fi
+
+  apify-test:
+    # by hand only: one capped run each of two Workday job databases on Apify (recon/provider_test.py),
+    # under $1 together. Cost and counts in the log; the jobs in a 1-day artifact for the spot check
+    if: inputs.lane == 'apify-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: python -m recon.provider_test
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: apify-results
+          path: apify-results/
+          retention-days: 1
 
   judge:
     needs: [gate, tier-1-2]
