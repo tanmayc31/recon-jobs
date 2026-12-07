@@ -109,3 +109,30 @@ def test_provider_jobs_are_judged_like_any_other(tmp_path, monkeypatch):
     assert rows["jobspipe:99"][0] == "match"
     assert rows["jobspipe:100"][0] == "skip"           # the eligibility gates still apply
     assert s.get_state(jobspipe.CURSOR) == "d1"
+
+
+def test_estimate_is_free_and_prices_the_free_credits_first(monkeypatch):
+    monkeypatch.setenv("JOBSPIPE_API_KEY", "jp_live_test")
+    monkeypatch.setattr(jobspipe, "load_top", lambda: TOP)
+    monkeypatch.setattr(main, "load_companies", lambda: [{"company": "Nvidia", "ats": "workday"}])
+    monkeypatch.setattr(jobspipe.asyncio, "sleep", _no_wait)
+    sent = []
+
+    def handler(req):
+        assert req.url.path in ("/v1/account", "/v1/jobs/export/estimate")   # never /jobs/search: no credits
+        if req.url.path == "/v1/account":
+            return httpx.Response(200, json={"plan": "free", "credits_remaining": 925})
+        body = json.loads(req.content)
+        sent.append(body)
+        return httpx.Response(200, json={"rows": 93, "rows_counted": True, "rows_approximate": True})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    out = asyncio.run(jobspipe.estimate(coverage=True))
+    assert out[1] == ("(a) top 2 Workday companies: about 93 US engineering-title postings in the last 30 days -> "
+                      "free credits (925 left) last about 9.9 months; then Seeker $19.6/month (10,000 credits)")
+    assert any(b["source_or"] == ["bamboohr"] and "company_name_or" not in b for b in sent)
+    assert "  Salesforce: about 93" in out
+
+
+async def _no_wait(seconds):
+    return None

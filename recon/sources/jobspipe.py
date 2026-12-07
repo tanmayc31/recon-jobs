@@ -9,7 +9,7 @@ per request, no card: when it runs out JobsPipe answers 402 and Recon just stops
 can start by itself). Each poll uses delta_cursor, so only jobs new since the last poll are bought.
 
     JOBSPIPE_API_KEY            GitHub secret (and local env file for --estimate). Unset: does nothing
-    python -m recon.sources.jobspipe --estimate
+    python -m recon.sources.jobspipe --estimate [--coverage]
         free (JobsPipe's export estimate costs no credits): how many jobs a month the top companies
         and all Workday companies would cost, and what that is on each plan
 
@@ -168,25 +168,45 @@ async def fetch(client: httpx.AsyncClient, company: dict) -> list[Job]:
     return new
 
 
-async def estimate_one(client: httpx.AsyncClient, names: list[str], days: int = 30) -> dict:
-    """Free: JobsPipe's count of the jobs these companies posted in the last `days` days."""
-    r = await client.post(f"{API}/jobs/export/estimate", json=query(names) | {"posted_at_max_age_days": days},
-                          headers={"Authorization": f"Bearer {key()}"})
+async def estimate_one(client: httpx.AsyncClient, names: list[str] | None, days: int = 30,
+                       source: str = "workday") -> dict:
+    """Free: JobsPipe's count of US engineering-title postings from the last `days` days, at these
+    companies (None: every company) on this job system. Paced for the free plan's 2 requests a second."""
+    body = query(names or []) | {"source_or": [source], "posted_at_max_age_days": days}
+    if not names:
+        body.pop("company_name_or")
+    r = await client.post(f"{API}/jobs/export/estimate", json=body, headers={"Authorization": f"Bearer {key()}"})
+    await asyncio.sleep(0.6)
     r.raise_for_status()
     return r.json()
 
 
-def cost(jobs_a_month: int) -> str:
-    """The cheapest plan that covers jobs_a_month, as text."""
-    for name, price, credits in PLANS[1:]:
-        if jobs_a_month <= credits:
-            return f"{name} ${price:g}/month ({credits:,} credits)"
-    return f"more than {PLANS[-1][0]} ({PLANS[-1][2]:,} credits)"
+def rows(e: dict) -> str:
+    """'93', 'about 93' (a short count), or 'over 10,000' (the count didn't finish)."""
+    n = e.get("rows") or 0
+    if not e.get("rows_counted", True):
+        return f"over {n:,}"
+    return f"{'about ' if e.get('rows_approximate') else ''}{n:,}"
 
 
-async def estimate() -> list[str]:
+def cost(jobs_a_month: int, credits_left: int | None) -> str:
+    """What jobs_a_month costs: how long the free plan's one-time credits last, then the paid plan."""
+    paid = next((f"{n} ${p:g}/month ({c:,} credits)" for n, p, c in PLANS[1:] if jobs_a_month <= c),
+                f"more than {PLANS[-1][0]}")
+    left = credits_left if credits_left is not None else PLANS[0][2]
+    return f"free credits ({left:,} left) last about {left / max(jobs_a_month, 1):.1f} months; then {paid}"
+
+
+# job systems JobsPipe collects that Recon has no adapter for (recon/sources); its own names
+OTHER_SYSTEMS = ["workable", "bamboohr", "paylocity", "adp", "dayforce", "jazzhr", "breezy", "recruitee", "teamtailor",
+                 "personio", "pinpoint", "applicantpro", "hireology", "jobscore", "careerplug", "manatal", "hirehive",
+                 "eploy", "occupop", "oleeo"]
+
+
+async def estimate(coverage: bool = False) -> list[str]:
     """(a) the top Workday companies, (b) every Workday company in companies.csv: postings in the last
-    30 days (about a month of new jobs) and the plan that covers it. Free: no credits used."""
+    30 days (about a month of new jobs) and what they cost. coverage: also each top company on its own,
+    and each job system Recon can't read. Free: no credits used."""
     from recon.main import load_companies
     top = load_top()
     everyone = sorted({c["company"] for c in load_companies() if c["ats"] == "workday"} | {r["company"] for r in top})
@@ -195,16 +215,23 @@ async def estimate() -> list[str]:
         r = await client.get(f"{API}/account", headers={"Authorization": f"Bearer {key()}"})
         r.raise_for_status()
         acct = r.json()
-        out.append(f"Account: plan {acct.get('plan')}, credits left {acct.get('credits_remaining')}")
+        left = acct.get("credits_remaining")
+        out.append(f"Account: plan {acct.get('plan')}, credits left {left}")
         for label, names in [(f"(a) top {len(top)} Workday companies", [n for r in top for n in r["names"]]),
                              (f"(b) all {len(everyone)} Workday companies", everyone)]:
-            rows, exact = 0, True
+            total, parts = 0, []
             for i in range(0, len(names), 100):   # company_name_or takes 100 names at most
                 e = await estimate_one(client, names[i:i + 100])
-                rows += e.get("rows") or 0
-                exact = exact and bool(e.get("rows_counted")) and not e.get("rows_approximate")
-            out.append(f"{label}: {'' if exact else 'about '}{rows:,} US engineering-title postings in the last 30 days"
-                       f" -> {cost(rows)}; the free 1,000 credits last about {1000 / max(rows, 1):.1f} months")
+                total += e.get("rows") or 0
+                parts.append(rows(e))
+            out.append(f"{label}: {' + '.join(parts)} US engineering-title postings in the last 30 days -> {cost(total, left)}")
+        if coverage:
+            out.append("Per top company, last 30 days:")
+            for row in top:
+                out.append(f"  {row['company']}: {rows(await estimate_one(client, row['names']))}")
+            out.append("Job systems Recon can't read, every company, US engineering titles, last 30 days:")
+            for source in OTHER_SYSTEMS:
+                out.append(f"  {source}: {rows(await estimate_one(client, None, source=source))}")
     return out
 
 
@@ -213,7 +240,9 @@ if __name__ == "__main__":
     load_env()
     p = argparse.ArgumentParser()
     p.add_argument("--estimate", action="store_true")
-    if p.parse_args().estimate:
+    p.add_argument("--coverage", action="store_true", help="with --estimate: per top company and per job system")
+    args = p.parse_args()
+    if args.estimate:
         if not key():
             raise SystemExit("JOBSPIPE_API_KEY is not set")
-        print("\n".join(asyncio.run(estimate())))
+        print("\n".join(asyncio.run(estimate(args.coverage))))

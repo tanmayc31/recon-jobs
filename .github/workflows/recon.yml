@@ -234,7 +234,7 @@ jobs:
       - run: pip install -r requirements.txt
       - env:
           JOBSPIPE_API_KEY: ${{ secrets.JOBSPIPE_API_KEY }}
-        run: python -m recon.sources.jobspipe --estimate
+        run: python -m recon.sources.jobspipe --estimate --coverage
 
   judge:
     needs: [gate, tier-1-2]
