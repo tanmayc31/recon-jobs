@@ -136,3 +136,20 @@ def test_estimate_is_free_and_prices_the_free_credits_first(monkeypatch):
 
 async def _no_wait(seconds):
     return None
+
+
+def test_one_company_counts_are_free(monkeypatch):
+    monkeypatch.setenv("JOBSPIPE_API_KEY", "jp_live_test")
+    monkeypatch.setattr(jobspipe.asyncio, "sleep", _no_wait)
+    sent = []
+
+    def handler(req):
+        assert req.url.path == "/v1/jobs/export/estimate"   # free; never /jobs/search
+        sent.append(json.loads(req.content))
+        return httpx.Response(200, json={"rows": 4, "rows_counted": True})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    out = asyncio.run(jobspipe.company(["Granite Telecommunications"]))
+    assert out[0] == ("Granite Telecommunications on adp, last 90 days: 4 postings, 4 in the US, 4 US engineering titles")
+    assert sent[0] == {"company_name_or": ["Granite Telecommunications"], "source_or": ["adp"], "posted_at_max_age_days": 90}
+    assert "source_or" not in sent[3] and sent[5]["job_country_code_or"] == ["US"]

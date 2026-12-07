@@ -169,12 +169,14 @@ async def fetch(client: httpx.AsyncClient, company: dict) -> list[Job]:
 
 
 async def estimate_one(client: httpx.AsyncClient, names: list[str] | None, days: int = 30,
-                       source: str = "workday") -> dict:
+                       source: str | None = "workday", titles: bool = True, us: bool = True) -> dict:
     """Free: JobsPipe's count of US engineering-title postings from the last `days` days, at these
     companies (None: every company) on this job system. Paced for the free plan's 2 requests a second."""
     body = query(names or []) | {"source_or": [source], "posted_at_max_age_days": days}
-    if not names:
-        body.pop("company_name_or")
+    for k, drop in [("company_name_or", not names), ("source_or", not source), ("job_title_or", not titles),
+                    ("job_title_not", not titles), ("job_country_code_or", not us)]:
+        if drop:
+            body.pop(k)
     r = await client.post(f"{API}/jobs/export/estimate", json=body, headers={"Authorization": f"Bearer {key()}"})
     await asyncio.sleep(0.6)
     r.raise_for_status()
@@ -201,6 +203,19 @@ def cost(jobs_a_month: int, credits_left: int | None) -> str:
 OTHER_SYSTEMS = ["workable", "bamboohr", "paylocity", "adp", "dayforce", "jazzhr", "breezy", "recruitee", "teamtailor",
                  "personio", "pinpoint", "applicantpro", "hireology", "jobscore", "careerplug", "manatal", "hirehive",
                  "eploy", "occupop", "oleeo"]
+
+
+async def company(names: list[str]) -> list[str]:
+    """Free: one company's postings at JobsPipe, last 90 days: everything, US only, US engineering
+    titles; each on its ADP source and on any source (job boards included)."""
+    out = []
+    async with httpx.AsyncClient(timeout=60) as client:
+        for source in ("adp", None):
+            counts = [rows(await estimate_one(client, names, 90, source, titles=t, us=u))
+                      for t, u in ((False, False), (False, True), (True, True))]
+            out.append(f"{' / '.join(names)} on {source or 'any source'}, last 90 days: {counts[0]} postings,"
+                       f" {counts[1]} in the US, {counts[2]} US engineering titles")
+    return out
 
 
 async def estimate(coverage: bool = False) -> list[str]:
@@ -241,8 +256,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--estimate", action="store_true")
     p.add_argument("--coverage", action="store_true", help="with --estimate: per top company and per job system")
+    p.add_argument("--company", help="free counts for one company (names |-separated) instead")
     args = p.parse_args()
-    if args.estimate:
+    if args.company:
+        if not key():
+            raise SystemExit("JOBSPIPE_API_KEY is not set")
+        print("\n".join(asyncio.run(company(args.company.split("|")))))
+    elif args.estimate:
         if not key():
             raise SystemExit("JOBSPIPE_API_KEY is not set")
         print("\n".join(asyncio.run(estimate(args.coverage))))

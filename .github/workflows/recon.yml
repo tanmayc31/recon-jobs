@@ -40,6 +40,10 @@ on:
         description: "Re-judge known jobs (after changing filter rules)"
         type: boolean
         default: false
+      company:
+        description: "jobspipe-estimate only: one company's free counts (names separated by |)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -234,7 +238,11 @@ jobs:
       - run: pip install -r requirements.txt
       - env:
           JOBSPIPE_API_KEY: ${{ secrets.JOBSPIPE_API_KEY }}
-        run: python -m recon.sources.jobspipe --estimate --coverage
+          COMPANY: ${{ inputs.company }}
+        # with "company": that company's free counts instead (names |-separated)
+        run: |
+          if [ -n "$COMPANY" ]; then python -m recon.sources.jobspipe --company "$COMPANY"
+          else python -m recon.sources.jobspipe --estimate --coverage; fi
 
   judge:
     needs: [gate, tier-1-2]
