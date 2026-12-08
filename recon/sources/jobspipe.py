@@ -222,6 +222,19 @@ async def company(names: list[str]) -> list[str]:
     return out
 
 
+async def companies(groups: list[list[str]]) -> list[str]:
+    """Free: for several companies (each a list of names), US engineering-title Workday postings in the
+    last 30 days, as the daily source would buy them; and the credits left."""
+    out = []
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.get(f"{API}/account", headers={"Authorization": f"Bearer {key()}"})
+        r.raise_for_status()
+        out.append(f"Account: credits left {r.json().get('credits_remaining')}")
+        for names in groups:
+            out.append(f"  {' / '.join(names)}: {rows(await estimate_one(client, names))}")
+    return out
+
+
 async def estimate(coverage: bool = False) -> list[str]:
     """(a) the top Workday companies, (b) every Workday company in companies.csv: postings in the last
     30 days (about a month of new jobs) and what they cost. coverage: also each top company on its own,
@@ -265,7 +278,10 @@ if __name__ == "__main__":
     if args.company:
         if not key():
             raise SystemExit("JOBSPIPE_API_KEY is not set")
-        print("\n".join(asyncio.run(company(args.company.split("|")))))
+        if ";" in args.company:   # several companies: "A|A alias;B" -> 30-day Workday counts each
+            print("\n".join(asyncio.run(companies([c.split("|") for c in args.company.split(";") if c]))))
+        else:
+            print("\n".join(asyncio.run(company(args.company.split("|")))))
     elif args.estimate:
         if not key():
             raise SystemExit("JOBSPIPE_API_KEY is not set")
