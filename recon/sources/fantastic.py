@@ -4,9 +4,12 @@ indexed in the last 24 hours, while Workday's own API shows Recon a Security Che
 calls Workday here, and never uses an actor that scrapes Workday live or through proxies.
 
 Billing (Apify free plan, Dec 2026): $0.012 per job returned + $0.01 per run start (1 GB). Only jobs
-indexed in the window come back, so a daily run pays for that day's new jobs only (~8 a day for the
-top 20 with these filters: about $3.20 a month). Budget: before each run Recon reads this month's Apify
-usage; at BUDGET_USD it doesn't run, and each run is capped (maxTotalChargeUsd) at what's left.
+indexed in the window come back, so a daily run pays for that day's new jobs only. Measured: ~8 a day
+for the first 19 companies; the 25 in config/workday_top.csv (provider fantastic) were picked by value
+(applications, Best bets, entry/SWE II matches, H-1B filings) until the expected cost reached ~$4 a
+month (~10 a day, $3.97). One run reads the whole list (tested Dec 8: jobs from positions 1-23 of 25).
+Budget: before each run Recon reads this month's Apify usage; at BUDGET_USD it doesn't run, and each run
+is capped (maxTotalChargeUsd) at what's left.
 
     APIFY_TOKEN    GitHub secret. Unset: does nothing
 companies.csv row: "Fantastic.jobs (Workday)",fantastic,top,2
