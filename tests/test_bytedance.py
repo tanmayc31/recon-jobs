@@ -35,6 +35,8 @@ def handler(asked, pages, blocked=False):
             return httpx.Response(200, json={"code": 0, "data": {"city_list": CITIES}})
         if req.url.path.endswith("/search/job/posts"):
             body = json.loads(req.content)
+            if body["keyword"]:   # the open check's confirm: is this job in the site's own search?
+                return httpx.Response(200, json={"code": 0, "data": {"job_post_list": []}})
             assert body["location_code_list"] == ["CT_1103355"]   # US cities only
             n = body["offset"] // bytedance.PAGE
             return httpx.Response(200, json={"code": 0, "data": {"job_post_list": pages[n] if n < len(pages) else [], "count": 3}})
@@ -64,7 +66,9 @@ def test_reads_every_us_page_with_descriptions(monkeypatch):
 def test_open_and_gone():
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler([], [])))
     assert asyncio.run(bytedance.is_open(client, "tiktok", "7594626946647492917")) is True
-    assert asyncio.run(bytedance.is_open(client, "tiktok", "1000000000000000001")) is False
+    # an empty <title> is checked against the site's search (which doesn't list it): gone
+    assert asyncio.run(bytedance.is_open(client, "tiktok", "1000000000000000001", "Recruiter")) is False
+    assert asyncio.run(bytedance.is_open(client, "tiktok", "1000000000000000001")) is None   # nothing to search for
 
 
 def test_a_block_stops_the_run():

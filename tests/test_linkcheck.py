@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import httpx
 
@@ -282,15 +283,24 @@ def test_icims_open_and_closed(monkeypatch):
 
 def test_bytedance_open_and_gone(monkeypatch):
     monkeypatch.setattr(linkcheck, "DELAY", 0)
+    gone, a77480 = "1000000000000000001", "7668569995571726597"
 
-    def h(req):   # real: a job that's gone has an empty <title> on lifeattiktok.com / joinbytedance.com
-        title = "" if req.url.path.endswith("/1000000000000000001") else "Software Engineer"
+    def h(req):   # real: a gone job has an empty <title> on lifeattiktok.com / joinbytedance.com ...
+        if "/api/" in req.url.path:   # ...but so did 64 open TikTok jobs on Dec 3: the site's own search decides
+            body = json.loads(req.content)
+            listed = [{"id": a77480}] if "Ads Interface" in body["keyword"] else []
+            return httpx.Response(200, json={"code": 0, "data": {"job_post_list": listed}})
+        title = "" if req.url.path.endswith((gone, a77480)) else "Software Engineer"
         return httpx.Response(200, text=f"<title>{title}</title>")
     got = {j["job_id"]: ok for j, ok in asyncio.run(real_check_open([
-        job("bytedance:jobs:1000000000000000001", "bytedance", "https://joinbytedance.com/search/1000000000000000001"),
+        dict(job(f"bytedance:jobs:{gone}", "bytedance", f"https://joinbytedance.com/search/{gone}"), title="Recruiter"),
         job("bytedance:jobs:7594626946647492917", "bytedance", "https://lifeattiktok.com/search/7594626946647492917"),
+        # TikTok "Frontend Software Engineer Graduate (Ads Interface) - 2027 Start" (A77480), closed by mistake Dec 3
+        dict(job(f"bytedance:jobs:{a77480}", "bytedance", f"https://lifeattiktok.com/search/{a77480}"),
+             title="Frontend Software Engineer Graduate (Ads Interface) - 2027 Start"),
     ], httpx.MockTransport(h)))}
-    assert got == {"bytedance:jobs:1000000000000000001": False, "bytedance:jobs:7594626946647492917": True}
+    assert got == {f"bytedance:jobs:{gone}": False, "bytedance:jobs:7594626946647492917": True,
+                   f"bytedance:jobs:{a77480}": True}
 
 
 def test_avature_open_gone_and_challenged(monkeypatch):

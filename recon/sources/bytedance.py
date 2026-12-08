@@ -68,13 +68,24 @@ def job_url(slug: str, jid: str) -> str:
     return f"{SITES[slug][1]}/search/{jid}"
 
 
-async def is_open(client: httpx.AsyncClient, slug: str, jid: str) -> bool:
+async def is_open(client: httpx.AsyncClient, slug: str, jid: str, title: str = "") -> bool | None:
+    """The job's page has its title: open. An empty <title> is how a gone job looks, but on Dec 3 the
+    pages of 64 open TikTok jobs came back that way for a few hours (all closed by mistake), so it's
+    checked against the site's own job search first: listed there, it's open; not listed, gone. No title
+    to search for: None (couldn't tell)."""
     r = await client.get(job_url(slug, jid), follow_redirects=True)
     if r.status_code in (403, 429):
         raise Blocked(f"{slug} job page: HTTP {r.status_code}")
     r.raise_for_status()
     m = TITLE.search(r.text)
-    return bool(m and m[1].strip())
+    if m and m[1].strip():
+        return True
+    if not title:
+        return None
+    data = await post(client, slug, "search/job/posts", {
+        "recruitment_id_list": [], "job_category_id_list": [], "subject_id_list": [], "location_code_list": [],
+        "keyword": title, "limit": PAGE, "offset": 0})
+    return any(str(p.get("id")) == str(jid) for p in data.get("job_post_list") or [])
 
 
 async def fetch(client: httpx.AsyncClient, company: dict) -> list[Job]:

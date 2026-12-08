@@ -15,6 +15,8 @@ DB = Path(__file__).parent.parent / "data" / "recon.db"
 DESC_CHARS = 12000  # stored description length (matches only); EY's postings ran past 8,000
 FRESH_DAYS = 3      # a first-run job posted this recently is news, not backlog
 MISSES_TO_CLOSE = 2  # complete fetches in a row without the job before it counts as closed
+RECHECK_CLOSED = 60  # a run asks the open check again about at most this many listed-but-closed jobs
+RECHECK_DAYS = 30    # ...closed this recently
 AI_COLUMNS = [("description", "TEXT"), ("fit_score", "INTEGER"), ("ai_why", "TEXT"),
               ("ai_missing", "TEXT"), ("ai_resume", "TEXT"), ("ai_seniority", "TEXT"),
               ("ai_sponsorship", "TEXT"), ("ai_years", "INTEGER"), ("ai_max_years", "INTEGER"), ("ai_skip", "TEXT"),
@@ -393,8 +395,9 @@ class Store:
     def track_listings(self, listed: dict[str, set[str]]) -> tuple[int, int]:
         """listed: company -> every job_id on its board, from a complete fetch. Jobs missing
         MISSES_TO_CLOSE times in a row are closed; a job closed that way reopens when it's listed
-        again. A job the site's API called gone stays closed: Ashby lists jobs whose pages are
-        switched off. Returns (closed, reopened)."""
+        again. A job the site's API called gone stays closed here: Ashby lists jobs whose pages are
+        switched off, and a Greenhouse board can list a job its API answers 404 for. Those are
+        asked again instead (listed_but_closed). Returns (closed, reopened)."""
         t, names, updates, closed, reopened = now(), list(listed), [], 0, 0
         for i in range(0, len(names), 500):
             chunk = names[i:i + 500]
@@ -426,6 +429,27 @@ class Store:
                 " AND ((decision = 'match' AND status IN ('new', 'backlog')) OR status = 'later')"
                 f" AND company IN ({','.join('?' * len(chunk))})", tuple(chunk)).fetchall()]
         return out
+
+    def listed_but_closed(self, listed: dict[str, set[str]], before: str, limit: int = RECHECK_CLOSED) -> list[dict]:
+        """Matches (and Later) the open check closed before `before` that a complete listing still shows,
+        closed in the last RECHECK_DAYS: asked again, since the check can be wrong for a few hours (TikTok's
+        job pages came back empty on Dec 3; Lever and Microsoft answered errors). Newest closures first."""
+        cols = ["job_id", "source", "url", "source_ids", "company", "title"]
+        since = (datetime.fromisoformat(before) - timedelta(days=RECHECK_DAYS)).isoformat(timespec="seconds")
+        ids = {j for jobs in listed.values() for j in jobs}
+        out, names = [], list(listed)
+        for i in range(0, len(names), 500):
+            chunk = names[i:i + 500]
+            out += [r for r in self.execute(
+                f"SELECT {', '.join(cols)}, closed_at FROM jobs WHERE closed_reason = 'api' AND closed_at < ?"
+                " AND closed_at >= ? AND ((decision = 'match' AND status IN ('new', 'backlog')) OR status = 'later')"
+                f" AND company IN ({','.join('?' * len(chunk))})", (before, since, *chunk)).fetchall() if r[0] in ids]
+        out.sort(key=lambda r: r[-1], reverse=True)
+        return [dict(zip(cols, r[:-1])) for r in out[:limit]]
+
+    def reopen(self, job_ids: list[str]):
+        self.executemany("UPDATE jobs SET closed_at = NULL, closed_reason = NULL, missed_runs = 0 WHERE job_id = ?",
+                         [(i,) for i in job_ids])
 
     def close_jobs(self, job_ids: list[str]):
         """Close jobs the site's API says are gone (recon/linkcheck.py)."""

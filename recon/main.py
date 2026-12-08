@@ -208,6 +208,7 @@ async def daily_test(client, target: dict | None, testing: bool) -> str | None:
 async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str] | None = None):
     """recheck=True re-fetches descriptions and re-judges every job (after a filter change)."""
     started = time.monotonic()
+    run_start = now()   # closures stamped later than this were made by this run
     # Read what we need, then close: fetching takes up to ~10 min and Supabase's pooler drops
     # idle connections (a Workday lane crashed at save time). A fresh connection does the writes.
     store = Store(url=os.environ.get("DATABASE_URL"))   # blank/unset -> local SQLite
@@ -312,6 +313,8 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     closed, reopened = store.track_listings(listed)
     # missed once by a complete listing: ask the site now rather than wait a run (6 h for Tier 3)
     missing = store.just_missed(list(listed))
+    # closed by the open check but still listed: ask again (closures from this run excluded)
+    relisted = store.listed_but_closed(listed, run_start)
     store.mark_seen([c["company"] for c, jobs in zip(companies, results) if jobs is not None])
     store.mark_runs([c["company"] for c in companies if c.get("reached")])
     workday.note_block(store, now())   # a security check this run: pause Workday until a test passes
@@ -328,6 +331,15 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
             store.commit()
             store.close()
             print(f"New boards from job lists: {len(found)} (Tier 2: {sum(1 for b in found if b['tier'] == 2)})")
+    reopened_now = []
+    if relisted:
+        from recon import linkcheck   # imports main
+        reopened_now = [job["job_id"] for job, ok in await linkcheck.check_open(relisted) if ok is True]
+        if reopened_now:
+            store = Store(url=os.environ.get("DATABASE_URL"))
+            store.reopen(reopened_now)
+            store.commit()
+            store.close()
     gone_now = []
     if missing:
         from recon import linkcheck   # imports main
@@ -355,6 +367,9 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
         print(f"Closed (gone from the board {MISSES_TO_CLOSE} runs in a row): {closed}, reopened: {reopened}")
     if gone_now:
         print(f"Closed (missing from the board, and its site says gone): {len(gone_now)}")
+    if relisted:
+        print(f"Reopened (closed by the open check, still listed, open when asked again): {len(reopened_now)}"
+              f" of {len(relisted)}")
     if backlog:
         print(f"\n📦 {backlog} backlog matches saved from first-time companies (not shown as new)")
     print(f"\n🆕 {len(new_matches)} new matches since last run\n")

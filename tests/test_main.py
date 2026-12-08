@@ -514,3 +514,22 @@ def test_workday_line_after_a_lifted_test_and_a_new_block():
     for c in companies:
         c["result"] = "paused"
     assert main.workday_line(companies).startswith("Workday: paused since 2026-12-05 14:01 UTC")
+
+
+def test_a_listed_job_the_open_check_closed_is_asked_again_and_reopened(tmp_path, monkeypatch, capsys):
+    # TikTok A77480: closed by the open check Dec 3 (an empty page title), still on the board every run
+    from recon import linkcheck
+    run_once(tmp_path, monkeypatch, [job(1), job(2)])
+    s = Store(tmp_path / "t.db")
+    s.execute("UPDATE jobs SET closed_at = '2026-12-03T15:07:27+00:00', closed_reason = 'api'")
+    s.commit()
+    asked = []
+
+    async def check_open(jobs, transport=None):
+        asked.extend(j["job_id"] for j in jobs)
+        return [(j, j["job_id"] == "greenhouse:co:1") for j in jobs]   # job 2: still gone (a 404, like LogicGate)
+    monkeypatch.setattr(linkcheck, "check_open", check_open)
+    run_once(tmp_path, monkeypatch, [job(1), job(2)])
+    assert sorted(asked) == ["greenhouse:co:1", "greenhouse:co:2"]
+    assert closed(tmp_path) == {"greenhouse:co:1": 0, "greenhouse:co:2": 1}
+    assert "Reopened (closed by the open check, still listed, open when asked again): 1 of 2" in capsys.readouterr().out

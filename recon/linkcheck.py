@@ -129,7 +129,7 @@ async def is_open(client: httpx.AsyncClient, job: dict, boards: dict) -> bool | 
     if source == "bytedance":   # the job's page: its title, or an empty <title> when it's gone
         site = "tiktok" if "lifeattiktok" in job["url"] else "bytedance"
         try:
-            return await bytedance.is_open(client, site, ids(job)[0])
+            return await bytedance.is_open(client, site, ids(job)[0], job.get("title") or "")
         except bytedance.Blocked:
             return None
     if source == "icims":   # job_id "icims:<host>:<id>": the job's page answers 410 when it's gone
