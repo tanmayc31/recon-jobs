@@ -40,7 +40,7 @@ function db() {
   return globalForDb.sql;
 }
 
-export const TABS = ["best", "new", "backlog", "later", "applied", "skipped"] as const;
+export const TABS = ["best", "new", "backlog", "later", "applied", "skipped", "added"] as const;
 export type Tab = (typeof TABS)[number];
 
 export const STATUSES = ["new", "backlog", "later", "applied", "skipped"] as const;
@@ -76,6 +76,8 @@ export type JobRow = {
   filings: number | null; // H-1B software filings (sponsors table), null if not a known sponsor
   my_rating: Rating | null; // your 👍 / 👎
   closed_at: string | null; // gone from the company's board
+  best: boolean; // in Best bets right now (the tab's own rule)
+  referral: string | null; // who can refer you there (referrals table, from config/referrals.csv)
   ids: string[]; // this card's copies (same company + title, other locations) in the tab, itself first
   more: number; // Best bets: this company's jobs past the per-company limit (on its last shown card)
 };
@@ -117,6 +119,8 @@ function tabWhere(sql: postgres.Sql, tab: Tab) {
     backlog: sql`j.decision = 'match' AND j.status = 'backlog' AND j.closed_at IS NULL`,
     later: sql`j.status = 'later' AND j.closed_at IS NULL`,
     applied: sql`j.status = 'applied'`,
+    // every job you pasted in Add job, whatever happened to it since (it stays in its own tab too)
+    added: sql`(j.via = 'you' OR j.job_id IN (SELECT job_id FROM added WHERE job_id IS NOT NULL))`,
     // you skipped it, or Recon auto-skipped it (eligibility/years) and you haven't moved it
     skipped: sql`(j.status = 'skipped' OR (j.decision = 'skip' AND j.status IN ('new', 'backlog')))`,
   }[tab];
@@ -170,6 +174,8 @@ function orderBy(sql: postgres.Sql, f: Filters) {
     // Applied tab (applications a joined): undated applications last either way
     applied: by(sql`a.applied_at::timestamptz`),
     updated: by(sql`COALESCE(a.stage_at, a.applied_at)::timestamptz`),
+    // Added by me: when you pasted it (jobs saved as yours before pastes were dated: when found)
+    pasted: by(sql`COALESCE(ad.pasted_at, j.first_seen_at)::timestamptz`),
   }[f.sort];
   return sql`${key}, j.first_seen_at DESC, j.job_id`;
 }
@@ -210,13 +216,17 @@ export async function listJobs(
     SELECT j.job_id, j.company, j.title, j.location, j.url, j.tier, j.posted_at, j.posted_on, j.site_updated_at,
            j.first_seen_at, j.decision, j.reason, j.min_years, j.status, j.fit_score, j.ai_skills,
            j.ai_level, j.ai_domain, j.ai_why, j.ai_missing, j.ai_resume, j.ai_max_years, j.openings,
-           j.role_type, j.level, j.via, j.my_rating, j.closed_at, sp.filings,
+           j.role_type, j.level, j.via, j.my_rating, j.closed_at, sp.filings, rf.contact AS referral,
+           (${tabWhere(sql, "best")}) AS best,
            ROW_NUMBER() OVER (ORDER BY ${order}) AS ord,
            ROW_NUMBER() OVER (${copies} ORDER BY ${order}) AS copy_rank,
            array_agg(j.job_id) OVER (${copies}) AS ids,
            array_agg(j.location) OVER (${copies}) AS locations
     FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company
+         LEFT JOIN referrals rf ON lower(rf.company) = lower(j.company)
          ${applied ? sql`LEFT JOIN applications a ON a.job_id = j.job_id` : sql``}
+         ${f.sort === "pasted" ? sql`LEFT JOIN (SELECT job_id, MAX(added_at) AS pasted_at FROM added GROUP BY job_id) ad
+           ON ad.job_id = j.job_id` : sql``}
     WHERE ${where}`;
   // company_rank: the card's place within its company (Best bets' per-company limit)
   const ranked = sql`
@@ -254,7 +264,8 @@ export async function tabCounts(): Promise<Record<Tab, number>> {
   const [row] = await timed(sql`
     SELECT ${counts.flatMap((c, i) => (i ? [sql`, `, c] : [c])).reduce((a, b) => sql`${a}${b}`)}
     FROM jobs j LEFT JOIN sponsors sp ON sp.company = j.company LEFT JOIN applications a ON a.job_id = j.job_id`);
-  return row as Record<Tab, number>;
+  const [lost] = await timed(sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM added WHERE job_id IS NULL`);
+  return { ...(row as Record<Tab, number>), added: (row as Record<Tab, number>).added + lost.n }; // + pastes that didn't become a job
 }
 
 /** Moves a card: every copy of it in that tab (ids). Applied: on appliedOn (YYYY-MM-DD), or now. */
@@ -428,6 +439,13 @@ const now = () => new Date().toISOString().slice(0, 19) + "+00:00";
 
 export async function queueAdded(url: string) {
   await timed(db()`INSERT INTO added (id, url, added_at, state) VALUES (${crypto.randomUUID().replace(/-/g, "")}, ${url}, ${now()}, 'queued')`);
+}
+
+/** Pastes that didn't become a job (couldn't read, Workday blocked, needs the company's link, still
+ *  queued), newest first: shown in "Added by me" so nothing you paste disappears. */
+export async function unmatchedAdded(): Promise<Added[]> {
+  return timed(db()<Added[]>`SELECT id, url, added_at, state, message, job_id FROM added WHERE job_id IS NULL
+    ORDER BY added_at DESC LIMIT 100`);
 }
 
 export async function recentAdded(limit = 5): Promise<Added[]> {

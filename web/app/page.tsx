@@ -28,6 +28,8 @@ import {
   applicationsFor,
   dueApplications,
   evergreen,
+  unmatchedAdded,
+  type Added,
   googleQuota,
   listCompanies,
   listJobs,
@@ -59,6 +61,29 @@ const LABELS: Record<Tab, string> = {
   later: "Later",
   applied: "Applied",
   skipped: "Skipped",
+  added: "Added by me",
+};
+
+/** Added by me: where the job is now (it's listed in that tab too). */
+function whereNow(job: JobRow): [string, string] {
+  if (job.closed_at && job.status !== "applied") return ["Gone", "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"];
+  if (job.status === "applied") return ["Applied", "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300"];
+  if (job.status === "later") return ["Later", "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300"];
+  if (job.status === "skipped") return ["Skipped by you", "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"];
+  if (job.decision === "skip") return [`Skipped: ${job.reason ?? "filters"}`, "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"];
+  if (job.best) return ["Best bet", "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300"];
+  return job.status === "new"
+    ? ["New", "bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-300"]
+    : ["Backlog", "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"];
+}
+
+/** Pastes that didn't become a job, with what Recon said. */
+const UNMATCHED: Record<string, string> = {
+  queued: "Waiting: the next run reads it",
+  failed: "Couldn't read",
+  "needs link": "Needs the company's link",
+  gone: "Gone",
+  skipped: "Skipped",
 };
 const MOVES: [Status, string][] = [
   ["applied", "Applied"],
@@ -88,6 +113,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     tab === "applied" ? undatedApplications() : null,
     dueApplications(),
     googleQuota(),
+    tab === "added" ? unmatchedAdded() : null,
   ]);
   const failed = new Set<string>();
   const value = <T,>(r: PromiseSettledResult<T>, section: string, fallback: T): T => {
@@ -105,6 +131,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const undated = value(results[6], "undated", null);
   const due = value(results[7], "due dates", [] as Due[]);
   const google = value(results[8], "Google count", null as GoogleQuota | null);
+  const unmatched = value(results[9], "pastes", null as Added[] | null);
   const apps = await applicationsFor(jobs.filter((j) => j.status === "applied").map((j) => j.job_id)).catch((e) => {
     console.error("dashboard: applications failed:", e instanceof Error ? e.message : e);
     failed.add("applications");
@@ -248,6 +275,28 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         )}
       </div>
 
+      {unmatched && unmatched.length > 0 && (
+        <section className="mt-3" aria-label="Pastes that didn't become a job">
+          <h2 className="text-sm font-medium text-zinc-500">Pasted, didn&apos;t become a job ({unmatched.length})</h2>
+          <ul className="mt-2 space-y-2">
+            {unmatched.map((a) => (
+              <li key={a.id} className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/50 dark:text-red-300">
+                    {UNMATCHED[a.state] ?? a.state}
+                  </span>
+                  <span className="text-xs text-zinc-500">{ago(a.added_at)}</span>
+                </div>
+                <a href={a.url} target="_blank" rel="noreferrer" className="mt-1 block break-all text-zinc-800 underline dark:text-zinc-200">
+                  {a.url}
+                </a>
+                {a.message && <p className="mt-1 text-zinc-500">{a.message}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <ul className="mt-3 space-y-3">
         {jobs.map((job) => (
           <JobCard key={job.job_id} job={job} tab={tab} filters={filters} app={apps.get(job.job_id) ?? null} google={google} />
@@ -272,7 +321,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 ? "No jobs match these filters."
                 : tab === "applied"
                   ? "No applications yet. Apply from Best bets or New; Recon asks when you come back."
-                  : "Nothing here."}
+                  : tab === "added"
+                    ? unmatched?.length ? "None of your pastes became a job yet (see above)." : "Nothing pasted yet. Use Add job at the top."
+                    : "Nothing here."}
         </p>
       )}
     </div>
@@ -373,6 +424,15 @@ function JobCard({ job, tab, filters, app, google }: {
           </span>
         )}
         {job.closed_at && <Closed at={job.closed_at} />}
+        {tab === "added" && (() => {
+          const [label, color] = whereNow(job);
+          return <span title="Where this job is now; it's listed in that tab too" className={`rounded-full px-2 py-0.5 font-medium ${color}`}>{label}</span>;
+        })()}
+        {job.referral && (
+          <span title={`Referral: ${job.referral}`} className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+            🤝 referral · {job.referral}
+          </span>
+        )}
         {(job.level === "entry" || job.level === "ii") && (
           <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
             {job.level === "entry" ? "Entry level" : "Level II"}

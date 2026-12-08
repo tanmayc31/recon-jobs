@@ -215,7 +215,13 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     stored = store.known_jobs()
     known = {} if recheck else stored
     seen = store.seen_companies()
+    from recon import referrals   # imports main
+    if referrals.sync(store) is not None:   # a local run: the private file is the truth, copy it for CI and the dashboard
+        store.commit()
+    contacts = store.referrals()            # CI has no file: the database's copy
     everyone = with_found(load_companies(), store.found_boards())
+    for c in everyone:
+        c["referral"] = c.get("referral") or contacts.get(c["company"].lower(), "")
     companies = [c for c in everyone
                  if (not tiers or int(c["tier"]) in tiers) and (not ats or c["ats"] in ats)]
     for c in companies:
@@ -373,6 +379,8 @@ async def run(tiers: set[int] | None = None, recheck: bool = False, ats: set[str
     if backlog:
         print(f"\n📦 {backlog} backlog matches saved from first-time companies (not shown as new)")
     print(f"\n🆕 {len(new_matches)} new matches since last run\n")
+    if ref := sum(1 for j, _, _ in new_matches if j.company.lower() in contacts):
+        print(f"🤝 {ref} of them at a company where you have a referral\n")   # counts only: no names in CI logs
     weekly_found()
     show = new_matches
 

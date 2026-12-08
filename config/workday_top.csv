@@ -1,40 +1,41 @@
-company,names,provider
-Salesforce,,fantastic
-Cisco,Cisco|Cisco Systems,jobspipe
-Visa,,fantastic
-CVS Health,,fantastic
-Home Depot,Home Depot|The Home Depot,fantastic
-Crowdstrike,,fantastic
-State Street,,fantastic
-Morgan Stanley,,fantastic
-Chewy,,fantastic
-U.S. Bank,U.S. Bank|US Bank,fantastic
-BlackRock,,fantastic
-Northwestern Mutual,,fantastic
-T-Mobile,,fantastic
-Walmart,,fantastic
-Hewlett Packard Enterprise,,fantastic
-Bank Of America,,fantastic
-Mastercard,,fantastic
-Nvidia,,fantastic
-HP Inc.,HP Inc.|HP,fantastic
-Snap,Snap|Snap Inc.,fantastic
-Comcast,,fantastic
-Guidewire,,fantastic
-Remitly,,fantastic
-Intel,,fantastic
-Expedia Group,Expedia Group|Expedia,fantastic
-Humana,,fantastic
-General Motors,,jobspipe
-KLA Corporation,KLA|KLA Corporation,jobspipe
-Paypal,PayPal,jobspipe
-Lowe's,Lowe's|Lowe's Companies,jobspipe
-Applied Materials,,jobspipe
-Accenture,,jobspipe
-Adobe,,fantastic
-Danaher,,fantastic
-Lennar,,fantastic
-Etsy,,fantastic
-Nordstrom,,fantastic
-Ntt Data,NTT DATA|NTT Data,fantastic
-Zillow,Zillow|Zillow Group,fantastic
+company,names,provider,source
+Salesforce,,fantastic,
+Cisco,Cisco|Cisco Systems,jobspipe,
+Visa,,fantastic,
+CVS Health,,fantastic,
+Home Depot,Home Depot|The Home Depot,fantastic,
+Crowdstrike,,fantastic,
+State Street,,fantastic,
+Morgan Stanley,,fantastic,
+Chewy,,fantastic,
+U.S. Bank,U.S. Bank|US Bank,fantastic,
+BlackRock,,fantastic,
+Northwestern Mutual,,fantastic,
+T-Mobile,,fantastic,
+Walmart,,fantastic,
+Hewlett Packard Enterprise,,fantastic,
+Bank Of America,,fantastic,
+Mastercard,,fantastic,
+Nvidia,,fantastic,
+HP Inc.,HP Inc.|HP,fantastic,
+Snap,Snap|Snap Inc.,fantastic,
+Comcast,,fantastic,
+Guidewire,,fantastic,
+Remitly,,fantastic,
+Intel,,fantastic,
+Expedia Group,Expedia Group|Expedia,fantastic,
+Humana,,fantastic,
+General Motors,,jobspipe,
+KLA Corporation,KLA|KLA Corporation,jobspipe,
+Paypal,PayPal,jobspipe,
+Lowe's,Lowe's|Lowe's Companies,jobspipe,
+Applied Materials,,jobspipe,
+Accenture,,jobspipe,
+Adobe,,fantastic,
+Danaher,,fantastic,
+Lennar,,fantastic,
+Etsy,,fantastic,
+Nordstrom,,fantastic,
+Ntt Data,NTT DATA|NTT Data,fantastic,
+Zillow,Zillow|Zillow Group,fantastic,
+Granite Telecommunications,Granite Telecommunications|Granite Telecom,jobspipe,any

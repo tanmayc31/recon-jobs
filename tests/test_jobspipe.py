@@ -171,3 +171,30 @@ def test_several_companies_counts_are_free(monkeypatch):
     out = asyncio.run(jobspipe.companies([["KLA", "KLA Corporation"], ["Workday"]]))
     assert out == ["Account: credits left 880", "  KLA / KLA Corporation: 12", "  Workday: 12"]
     assert sent[0]["company_name_or"] == ["KLA", "KLA Corporation"] and sent[0]["source_or"] == ["workday"]
+
+
+def test_a_company_can_be_watched_on_any_source(tmp_path, monkeypatch, capsys):
+    # Granite Telecommunications: its ADP site turns Recon away; its postings reach JobsPipe via job boards
+    monkeypatch.setenv("JOBSPIPE_API_KEY", "jp_live_test")
+    top = [{"company": "Cisco", "names": ["Cisco"], "source": ""},
+           {"company": "Granite Telecommunications", "names": ["Granite Telecommunications"], "source": "any"}]
+    monkeypatch.setattr(jobspipe, "load_top", lambda provider=None: top)
+    monkeypatch.setattr(main, "load_companies", lambda: [])
+    monkeypatch.setattr(main, "Store", lambda url=None: Store(tmp_path / "t.db", url))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    granite = {"id": "g1", "job_title": "Software Engineer I", "company": "Granite Telecommunications",
+               "location": "Quincy, MA", "country_code": "US", "url": "https://www.linkedin.com/jobs/view/1",
+               "description": "Build telecom billing services in Python."}
+    sent = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        sent.append(body)
+        data = [granite] if body["company_name_or"] == ["Granite Telecommunications"] else []
+        return httpx.Response(200, json={"data": data, "metadata": {"next_delta_cursor": "d", "credits_remaining": 880}})
+    jobs = asyncio.run(jobspipe.fetch(httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+                                      {"company": "JobsPipe (Workday)", "tier": "2"}))
+    assert [b.get("source_or") for b in sent] == [["workday"], None]   # one search each; Granite on any source
+    assert [(j.job_id, j.company, j.source) for j in jobs] == [("jobspipe:g1", "Granite Telecommunications", "jobspipe")]
+    s = Store(tmp_path / "t.db")
+    assert s.get_state("jobspipe-cursor:Cisco") == "d" and s.get_state("jobspipe-cursor:any:Granite Telecommunications") == "d"

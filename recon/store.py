@@ -107,6 +107,11 @@ CREATE TABLE IF NOT EXISTS state (
     value         TEXT
 );
 """, """
+CREATE TABLE IF NOT EXISTS referrals (
+    company       TEXT PRIMARY KEY,   -- who can refer you, from config/referrals.csv (private, gitignored):
+    contact       TEXT                -- kept here so GitHub's lanes and the dashboard see it; never in logs
+);
+""", """
 CREATE TABLE IF NOT EXISTS company_runs (
     company       TEXT PRIMARY KEY,
     last_run_at   TEXT                -- the last time a run started this company (main.rotate)
@@ -301,6 +306,15 @@ class Store:
             (name, at, since)).fetchone()
         self.commit()
         return row is not None
+
+    def referrals(self) -> dict[str, str]:
+        """company (lowercase) -> contact."""
+        return {c.lower(): contact for c, contact in self.execute("SELECT company, contact FROM referrals").fetchall()}
+
+    def replace_referrals(self, contacts: dict[str, str]):
+        """The whole table, from config/referrals.csv (keys as written there)."""
+        self.execute("DELETE FROM referrals")
+        self.executemany("INSERT INTO referrals (company, contact) VALUES (?, ?)", list(contacts.items()))
 
     def get_state(self, name: str) -> str | None:
         row = self.execute("SELECT value FROM state WHERE name = ?", (name,)).fetchone()

@@ -32,13 +32,16 @@ export const SORTS = { // short: the sort menu shares a row with "Filters" on ph
   filings: "H-1B filings",
   applied: "Applied date", // Applied tab only (APPLIED_SORTS)
   updated: "Last update",
+  pasted: "Pasted", // Added by me only
 } as const;
 export type Sort = keyof typeof SORTS;
 export const APPLIED_SORTS: Sort[] = ["applied", "updated"];
 
 /** The sorts a tab offers: "Applied date" and "Last update" only where there are applications. */
 export function sortsFor(tab: string): Sort[] {
-  return (Object.keys(SORTS) as Sort[]).filter((s) => tab === "applied" || !APPLIED_SORTS.includes(s));
+  return (Object.keys(SORTS) as Sort[]).filter(
+    (s) => (tab === "applied" || !APPLIED_SORTS.includes(s)) && (tab === "added" || s !== "pasted"),
+  );
 }
 
 export type Filters = {
@@ -71,6 +74,7 @@ type Params = { get(name: string): string | null; getAll(name: string): string[]
  *  the other tabs by when Recon found the job. */
 export function defaultSort(tab: string): Sort {
   if (tab === "applied") return "applied";
+  if (tab === "added") return "pasted"; // newest paste first
   return tab === "best" || tab === "new" || tab === "backlog" ? "fit" : "found";
 }
 

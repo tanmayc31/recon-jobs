@@ -65,10 +65,12 @@ def load_top(path: Path = TOP, provider: str | None = None) -> list[dict]:
     return [r for r in rows if not provider or r.get("provider") == provider]
 
 
-def query(names: list[str]) -> dict:
-    """The search: Workday postings in the US at these companies, engineering-ish titles."""
-    return {"source_or": ["workday"], "job_country_code_or": ["US"], "company_name_or": names,
-            "job_title_or": TITLE_OR, "job_title_not": TITLE_NOT}
+def query(names: list[str], source: str = "workday") -> dict:
+    """The search: postings in the US at these companies, engineering-ish titles, on one job system
+    (source "any": every system JobsPipe collects, job boards included: Granite's ADP site turns
+    Recon away, and its postings reach JobsPipe through the boards)."""
+    return ({} if source == "any" else {"source_or": [source]}) | {
+        "job_country_code_or": ["US"], "company_name_or": names, "job_title_or": TITLE_OR, "job_title_not": TITLE_NOT}
 
 
 def owner(company: str, top: list[dict]) -> dict | None:
@@ -111,12 +113,13 @@ async def search(client: httpx.AsyncClient, body: dict) -> dict:
     return r.json()
 
 
-async def poll(client: httpx.AsyncClient, names: list[str], cursor: str | None) -> tuple[list[dict], str | None, dict]:
+async def poll(client: httpx.AsyncClient, names: list[str], cursor: str | None,
+               source: str = "workday") -> tuple[list[dict], str | None, dict]:
     """One poll: every page of what's new since `cursor` (first poll: the last NEW_DAYS days), at most
     MAX_CREDITS credits. Returns (postings, the cursor for next time, the last page's metadata). The
     cursor only moves on after a complete poll: a poll cut short is asked again next time (jobs
     already paid this month cost nothing then)."""
-    body = query(names) | {"limit": PAGE} | ({"delta_cursor": cursor} if cursor else {"posted_at_max_age_days": NEW_DAYS})
+    body = query(names, source) | {"limit": PAGE} | ({"delta_cursor": cursor} if cursor else {"posted_at_max_age_days": NEW_DAYS})
     items, spent, page_cursor = [], 0, None
     while True:
         data = await search(client, body | ({"cursor": page_cursor} if page_cursor else {}))
@@ -144,31 +147,38 @@ async def fetch(client: httpx.AsyncClient, company: dict) -> list[Job]:
     if not key():
         return []
     from recon import main   # imports this; main.Store: the run's own database
+    top = load_top(provider="jobspipe")   # Cisco and the others Fantastic.jobs doesn't have; Granite on any source
+    groups = {}   # source -> its rows: one search (and one cursor) each
+    for r in top:
+        groups.setdefault(r.get("source") or "workday", []).append(r)
     store = main.Store(url=os.environ.get("DATABASE_URL"))
     try:
-        if not due(store, datetime.now(timezone.utc)):
+        if not top or not due(store, datetime.now(timezone.utc)):
             return []
-        top = load_top(provider="jobspipe")   # Cisco: the one top company Fantastic.jobs doesn't have
-        names = [n for r in top for n in r["names"]]
-        cursor_key = f"{CURSOR}:{'|'.join(names)}"
-        cursor = store.get_state(cursor_key)
+        cursors = {}
+        for source, rows in groups.items():
+            names = [n for r in rows for n in r["names"]]
+            # a cursor only holds for the query that made it (the Workday one keeps its old key)
+            ck = f"{CURSOR}:{'|'.join(names)}" if source == "workday" else f"{CURSOR}:{source}:{'|'.join(names)}"
+            cursors[source] = (names, ck, store.get_state(ck))
     finally:
         store.close()
-    if not top:
-        return []
     tiers = {c["company"]: int(c["tier"]) for c in main.load_companies()}
-    try:
-        items, cursor, meta = await poll(client, names, cursor)
-    except OutOfCredits:
-        print("JobsPipe: out of credits (402); nothing bought. Recon asks again next poll")
-        return []
-    store = main.Store(url=os.environ.get("DATABASE_URL"))
-    store.set_state(cursor_key, cursor)
-    store.commit()
-    store.close()
-    jobs = {j.job_id: j for j in (to_job(i, top, tiers) for i in items)}
+    jobs, bought, left = {}, 0, None
+    for source, (names, ck, cursor) in cursors.items():
+        try:
+            items, cursor, meta = await poll(client, names, cursor, source)
+        except OutOfCredits:
+            print("JobsPipe: out of credits (402); nothing bought. Recon asks again next poll")
+            break
+        store = main.Store(url=os.environ.get("DATABASE_URL"))
+        store.set_state(ck, cursor)
+        store.commit()
+        store.close()
+        bought, left = bought + len(items), meta.get("credits_remaining", left)
+        jobs |= {j.job_id: j for j in (to_job(i, top, tiers) for i in items)}
     new = [j for j in jobs.values() if j.job_id not in company.get("known", ())]
-    print(f"JobsPipe: {len(items)} postings, {len(new)} not seen before, credits left: {meta.get('credits_remaining')}")
+    print(f"JobsPipe: {bought} postings, {len(new)} not seen before, credits left: {left}")
     return new
 
 
