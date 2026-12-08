@@ -395,3 +395,10 @@ def test_stack_lines_that_are_optional_or_offer_your_language_are_not_gaps():
     # the existing language-list rule owns lists of languages (no duplicate gap)
     assert stack_gaps("Minimum qualifications: 1+ years of designing and developing distributed software applications, "
                       "tools, systems, and services using: C#, C++, Java, or Perl experience.") == []
+
+
+def test_hands_on_generic_years_line_is_met_by_your_experience():
+    # TikTok: "1 year of hands-on experience in software development" capped fit at 60 as unmet
+    from recon.judge import generic_years_met
+    assert generic_years_met("1 year of hands-on experience in software development")
+    assert not generic_years_met("1 year of hands-on experience with Go")

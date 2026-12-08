@@ -37,7 +37,7 @@ GAP_CAP = 60        # fit score ceiling when any minimum qualification has no ev
 # a generic years minimum ("2+ years of software development", "of building complex software systems"),
 # no specific technology: met by MY_YEARS of experience even if the model lists it
 GENERIC_YEARS = re.compile(
-    r"^\s*(\d+)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:non-internship\s+)?(?:professional\s+|relevant\s+|industry\s+)?"
+    r"^\s*(\d+)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:non-internship\s+)?(?:professional\s+|relevant\s+|industry\s+|hands[\s-]on\s+)?"
     r"(?:experience\s+(?:in|with)\s+)?(?:software\s+(?:development|engineering)|building\s+(?:complex\s+|large-scale\s+)?"
     r"(?:software\s+)?systems|programming|coding|engineering|work)?\s*(?:experience)?\s*$", re.I)
 SKILLS_GAP_CAP = 60   # skills_match ceiling when a required language/framework is missing
