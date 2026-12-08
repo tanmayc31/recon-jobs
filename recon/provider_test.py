@@ -45,10 +45,23 @@ def runs(top: list[dict]) -> dict[str, tuple[dict, int, float]]:
     }
 
 
+def career_run(top: list[dict]) -> dict[str, tuple[dict, int, float]]:
+    """Fantastic.jobs' Career Site Job Listing API: only jobs indexed in the time window are returned
+    and billed ($0.012 a job + $0.01 a start on Apify's free plan). One week of new Workday jobs, at
+    most 35 (under $0.45)."""
+    names = [n for r in top for n in r["names"]]
+    return {"fantastic-jobs~career-site-job-listing-api": ({
+        "timeRange": "7d", "limit": 35, "ats": ["workday"], "organizationSearch": [f"{n}:*" for n in names],
+        "titleSearch": ["Software:*", "Developer:*", "Full Stack:*", "Fullstack:*", "Cloud Engineer:*"],
+        "titleExclusionSearch": TITLES_OUT, "locationSearch": ["United States"],
+        "aiExperienceLevelFilter": ["0-2", "2-5"], "descriptionType": "text",
+    }, 35, 0.45)}
+
+
 async def run(client: httpx.AsyncClient, actor: str, body: dict, items: int, dollars: float) -> dict:
     """Start the actor with Apify's own caps (maxItems, maxTotalChargeUsd), wait, return the run and jobs."""
     r = await client.post(f"{API}/acts/{actor}/runs", json=body,
-                          params={"maxItems": items, "maxTotalChargeUsd": dollars, "waitForFinish": 60})
+                          params={"maxItems": items, "maxTotalChargeUsd": dollars, "memory": 1024, "waitForFinish": 60})
     r.raise_for_status()
     run = r.json()["data"]
     for _ in range(40):   # up to ~10 more minutes
@@ -99,7 +112,7 @@ async def main() -> int:
     OUT.mkdir(exist_ok=True)
     top = load_top()
     async with httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {token}"}) as client:
-        for actor, (body, items, dollars) in runs(top).items():
+        for actor, (body, items, dollars) in (career_run(top) if "--career" in sys.argv else runs(top)).items():
             try:
                 res = await run(client, actor, body, items, dollars)
             except httpx.HTTPStatusError as e:   # status only: the URL carries no token, the body might

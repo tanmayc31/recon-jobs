@@ -260,9 +260,13 @@ jobs:
       - env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           COMPANY: ${{ inputs.company }}
-        # company input "costs": only report what the latest runs actually cost (no new run)
+        # company input "costs": only report what the latest runs cost (no new run); "career": the Career Site API test
         run: |
-          if [ "$COMPANY" = "costs" ]; then python -m recon.provider_test --costs; else python -m recon.provider_test; fi
+          case "$COMPANY" in
+            costs) python -m recon.provider_test --costs ;;
+            career) python -m recon.provider_test --career ;;
+            *) python -m recon.provider_test ;;
+          esac
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
