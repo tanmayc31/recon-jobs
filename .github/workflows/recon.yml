@@ -266,6 +266,7 @@ jobs:
           case "$COMPANY" in
             costs) python -m recon.provider_test --costs ;;
             career) python -m recon.provider_test --career ;;
+            long-list) python -m recon.provider_test --long-list ;;
             *) python -m recon.provider_test ;;
           esac
       - uses: actions/upload-artifact@v4

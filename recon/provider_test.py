@@ -58,6 +58,14 @@ def career_run(top: list[dict]) -> dict[str, tuple[dict, int, float]]:
     }, 35, 0.45)}
 
 
+def long_list_run(top: list[dict]) -> dict[str, tuple[dict, int, float]]:
+    """Does organizationSearch read a long list? The newest companies first, the known ones last: jobs from
+    the end of the list (Nvidia, Snap, HP Inc.) mean the whole list counted. 7 days, 15 jobs (under $0.20)."""
+    from recon.sources import fantastic
+    names = [n for r in reversed(top) for n in r["names"]]
+    return {fantastic.ACTOR: (fantastic.query(names) | {"timeRange": "7d", "limit": 15}, 15, 0.20)}
+
+
 async def run(client: httpx.AsyncClient, actor: str, body: dict, items: int, dollars: float) -> dict:
     """Start the actor with Apify's own caps (maxItems, maxTotalChargeUsd), wait, return the run and jobs."""
     r = await client.post(f"{API}/acts/{actor}/runs", json=body,
@@ -112,7 +120,9 @@ async def main() -> int:
     OUT.mkdir(exist_ok=True)
     top = load_top()
     async with httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {token}"}) as client:
-        for actor, (body, items, dollars) in (career_run(top) if "--career" in sys.argv else runs(top)).items():
+        plan = (career_run(top) if "--career" in sys.argv else
+                long_list_run(load_top(provider="fantastic")) if "--long-list" in sys.argv else runs(top))
+        for actor, (body, items, dollars) in plan.items():
             try:
                 res = await run(client, actor, body, items, dollars)
             except httpx.HTTPStatusError as e:   # status only: the URL carries no token, the body might
