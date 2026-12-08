@@ -363,13 +363,13 @@ function JobCard({ job, tab, filters, app, google }: {
                   : job.via === "alert"
                     ? "From a Workday job-alert email: no description to check (Workday blocks Recon), so check the requirements yourself"
                     : job.via === "provider"
-                      ? "From JobsPipe's copy of the company's Workday site (Workday blocks Recon's own requests)"
+                      ? "From a job-data provider's copy of the company's Workday site (JobsPipe or Fantastic.jobs): Workday blocks Recon's own requests"
                       : "You added this job"
             }
             className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800 dark:bg-sky-900/50 dark:text-sky-300"
           >
             {job.via === "list" ? "from list" : job.via === "email" ? "from email"
-              : job.via === "alert" ? "from Workday alert" : job.via === "provider" ? "via JobsPipe" : "added by you"}
+              : job.via === "alert" ? "from Workday alert" : job.via === "provider" ? "via provider" : "added by you"}
           </span>
         )}
         {job.closed_at && <Closed at={job.closed_at} />}

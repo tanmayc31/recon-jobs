@@ -89,6 +89,7 @@ jobs:
       GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
       JOBRIGHT_SENDER: ${{ secrets.JOBRIGHT_SENDER }}
       JOBSPIPE_API_KEY: ${{ secrets.JOBSPIPE_API_KEY }}
+      APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
 
   tier-3-other:
     needs: gate

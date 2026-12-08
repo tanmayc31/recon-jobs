@@ -19,14 +19,13 @@ import httpx
 from recon.filters import classify
 from recon.models import Job
 from recon.sources import gmail
-from recon.sources.workday import WORKDAY_HOST
+from recon.sources.workday import WORKDAY_HOST, link_id
 
 FLAG = "from Workday alert"
 # <a href="...">Title</a>; the title may sit in nested tags
 ANCHOR = re.compile(r'<a\s[^>]*href="([^"]+)"[^>]*>(.*?)</a>', re.I | re.S)
 TAGS = re.compile(r"<[^>]+>")
 # /en-US/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Software-Engineer_JR2008123
-JOB_PATH = re.compile(r"^/(?:[a-z]{2}-[A-Z]{2}/)?(?P<site>[^/]+)/job/(?:(?P<place>[^/]+)/)?(?P<slug>[^/]+?)_(?P<req>[A-Za-z0-9-]+)/?$")
 GENERIC = re.compile(r"^(view|apply|see|more|view job|apply now|learn more|details)\b", re.I)
 
 
@@ -57,13 +56,13 @@ def alert_jobs(message: dict, tenants: dict[str, dict]) -> tuple[list[Job], int]
         for href, text in ANCHOR.findall(body):
             url = unwrap(html.unescape(href))
             u = urlparse(url)
-            m = JOB_PATH.match(u.path) if WORKDAY_HOST.search(u.hostname or "") else None
-            if not m:
+            found = link_id(url)
+            if not found:
                 other += not gmail.NOT_JOBS.search(url)
                 continue
-            tenant = u.hostname.split(".")[0].lower()
+            key, m = found   # the Workday source's ID: the same job when it scans again
+            tenant = key.split(":")[1]
             title = " ".join(html.unescape(TAGS.sub(" ", text)).split())
-            key = f"workday:{tenant}:{m['req']}"   # the Workday source's ID: the same job when it scans again
             if key in jobs and not GENERIC.match(title) and title:
                 jobs[key].title = title   # a later anchor with the real title (the first was "View job")
             if key in jobs:

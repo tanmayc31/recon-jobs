@@ -1,21 +1,21 @@
-company,names
-Salesforce,
-Cisco,Cisco|Cisco Systems
-Visa,
-CVS Health,
-Home Depot,Home Depot|The Home Depot
-Crowdstrike,
-State Street,
-Morgan Stanley,
-Chewy,
-U.S. Bank,U.S. Bank|US Bank
-BlackRock,
-Northwestern Mutual,
-T-Mobile,
-Walmart,
-Hewlett Packard Enterprise,
-Bank Of America,
-Mastercard,
-Nvidia,
-HP Inc.,HP Inc.|HP
-Snap,Snap|Snap Inc.
+company,names,provider
+Salesforce,,fantastic
+Cisco,Cisco|Cisco Systems,jobspipe
+Visa,,fantastic
+CVS Health,,fantastic
+Home Depot,Home Depot|The Home Depot,fantastic
+Crowdstrike,,fantastic
+State Street,,fantastic
+Morgan Stanley,,fantastic
+Chewy,,fantastic
+U.S. Bank,U.S. Bank|US Bank,fantastic
+BlackRock,,fantastic
+Northwestern Mutual,,fantastic
+T-Mobile,,fantastic
+Walmart,,fantastic
+Hewlett Packard Enterprise,,fantastic
+Bank Of America,,fantastic
+Mastercard,,fantastic
+Nvidia,,fantastic
+HP Inc.,HP Inc.|HP,fantastic
+Snap,Snap|Snap Inc.,fantastic

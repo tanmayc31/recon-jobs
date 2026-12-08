@@ -395,3 +395,24 @@ def test_paused_workday_sends_nothing():
                 pass
     asyncio.run(go())
     assert [r.url.host for r in calls] == ["example.com"]
+
+
+def test_a_workday_link_gives_the_scans_own_job_id():
+    # real stored links; 2,943 of 2,953 Workday jobs Recon scanned itself give back their stored ID
+    for url, want in [
+        ("https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Software-Engineer_JR2008123",
+         "workday:nvidia:JR2008123"),
+        ("https://wd1.myworkdaysite.com/recruiting/snapchat/snap/job/Los-Angeles-California/Software-Engineer--Audio--Level-4_R0043211",
+         "workday:snapchat:R0043211"),                                                     # Snap's other domain
+        ("https://skadden.wd5.myworkdayjobs.com/Skadden_Careers/job/New-York/Legal-Technology-Software-Engineer_JR_2827",
+         "workday:skadden:JR_2827"),                                                       # underscore in the req
+        ("https://genpt.wd1.myworkdayjobs.com/Careers/job/Birmingham-AL-USA/DevOps-Engineer-I_R26_0000036450-1",
+         "workday:genpt:R26_0000036450"),                                                  # a repost's "-1"
+        ("https://microchiphr.wd5.myworkdayjobs.com/External/job/AZ---Chandler/Engineer-II--Software_R3011-26",
+         "workday:microchiphr:R3011-26"),                                                  # "-26" is the req
+        ("https://tencent.wd1.myworkdayjobs.com/Tencent_Careers/job/Japan-Tokyo-Business-Tower/_R104366-4",
+         "workday:tencent:R104366"),                                                       # no title slug
+    ]:
+        assert workday.link_id(url)[0] == want, url
+    assert workday.link_id("https://careers.homedepot.com/job/99") is None
+    assert workday.link_id("https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/jobAlerts/unsubscribe") is None

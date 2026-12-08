@@ -65,7 +65,7 @@ def test_poll_stops_at_the_credit_cap_and_asks_again_from_the_same_cursor(monkey
 
 def test_out_of_credits_buys_nothing_and_does_not_fail_the_run(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("JOBSPIPE_API_KEY", "jp_live_test")
-    monkeypatch.setattr(jobspipe, "load_top", lambda: TOP)
+    monkeypatch.setattr(jobspipe, "load_top", lambda provider=None: TOP)
     monkeypatch.setattr(main, "load_companies", lambda: [])
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr(main, "Store", lambda url=None: Store(tmp_path / "t.db", url))
@@ -81,7 +81,7 @@ def test_unset_key_does_nothing(monkeypatch):
 
 def test_provider_jobs_are_judged_like_any_other(tmp_path, monkeypatch):
     monkeypatch.setenv("JOBSPIPE_API_KEY", "jp_live_test")
-    monkeypatch.setattr(jobspipe, "load_top", lambda: TOP)
+    monkeypatch.setattr(jobspipe, "load_top", lambda provider=None: TOP)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr(main, "load_companies", lambda: [
         {"company": "Salesforce", "ats": "workday", "slug": "salesforce|wd12|External_Career_Site", "tier": "1", "referral": ""},
@@ -108,12 +108,12 @@ def test_provider_jobs_are_judged_like_any_other(tmp_path, monkeypatch):
     assert rows["workday:salesforce:JR312345"] == ("match", "provider", "Salesforce")
     assert rows["jobspipe:99"][0] == "match"
     assert rows["jobspipe:100"][0] == "skip"           # the eligibility gates still apply
-    assert s.get_state(jobspipe.CURSOR) == "d1"
+    assert s.get_state(f"{jobspipe.CURSOR}:Salesforce|Home Depot|The Home Depot") == "d1"   # per company list
 
 
 def test_estimate_is_free_and_prices_the_free_credits_first(monkeypatch):
     monkeypatch.setenv("JOBSPIPE_API_KEY", "jp_live_test")
-    monkeypatch.setattr(jobspipe, "load_top", lambda: TOP)
+    monkeypatch.setattr(jobspipe, "load_top", lambda provider=None: TOP)
     monkeypatch.setattr(main, "load_companies", lambda: [{"company": "Nvidia", "ats": "workday"}])
     monkeypatch.setattr(jobspipe.asyncio, "sleep", _no_wait)
     sent = []

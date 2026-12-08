@@ -21,14 +21,12 @@ import csv
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
 
 import httpx
 
 from recon.filters import with_country
 from recon.models import Job
-from recon.sources.workday import WORKDAY_HOST
-from recon.sources.workday_alerts import JOB_PATH
+from recon.sources.workday import link_id
 from recon.text import strip_html
 
 API = "https://api.jobspipe.dev/v1"
@@ -37,7 +35,8 @@ EVERY_HOURS = 3          # one poll per 3-hour slot, whichever 1-2 lane run gets
 PAGE = 25                # the free plan's page size (and the most one request can cost)
 MAX_CREDITS = 100        # per poll: a burst of new postings can't spend the free credits at once
 NEW_DAYS = 7             # first poll (no cursor yet): postings from the last week only; new jobs only
-CURSOR = "jobspipe-cursor"   # state row: next_delta_cursor from the last complete poll
+CURSOR = "jobspipe-cursor"   # state row: next_delta_cursor from the last complete poll (per company list:
+#                              a cursor only holds for the query that made it)
 # What the title rules (recon/filters.py) could keep, so credits go to jobs Recon might match.
 # JobsPipe matches "contains"; filters.classify still has the final word on every job.
 TITLE_OR = ["software", "developer", "full stack", "fullstack", "full-stack", "backend", "back end", "back-end",
@@ -57,11 +56,13 @@ def key() -> str | None:
     return os.environ.get("JOBSPIPE_API_KEY") or None
 
 
-def load_top(path: Path = TOP) -> list[dict]:
-    """company (Recon's name), names (how JobsPipe may write it, |-separated; blank: the company)."""
+def load_top(path: Path = TOP, provider: str | None = None) -> list[dict]:
+    """company (Recon's name), names (how a provider may write it, |-separated; blank: the company),
+    provider (who covers it daily: fantastic or jobspipe). provider given: only its companies."""
     with open(path) as f:
-        return [dict(r, names=[n for n in (r.get("names") or "").split("|") if n] or [r["company"]])
+        rows = [dict(r, names=[n for n in (r.get("names") or "").split("|") if n] or [r["company"]])
                 for r in csv.DictReader(f)]
+    return [r for r in rows if not provider or r.get("provider") == provider]
 
 
 def query(names: list[str]) -> dict:
@@ -85,19 +86,18 @@ def to_job(item: dict, top: list[dict], tiers: dict[str, int]) -> Job:
     """A JobsPipe posting -> Job. A Workday link gives the Workday scan's own ID (workday:<tenant>:<req>),
     so it is the same job when Workday answers again."""
     url = item.get("url") or item.get("source_url") or ""
-    u = urlparse(url)
-    m = JOB_PATH.match(u.path) if WORKDAY_HOST.search(u.hostname or "") else None
+    found = link_id(url)
     row = owner(item.get("company") or "", top)
     company = row["company"] if row else (item.get("company") or "")
     return Job(
-        job_id=f"workday:{u.hostname.split('.')[0].lower()}:{m['req']}" if m else f"jobspipe:{item['id']}",
+        job_id=found[0] if found else f"jobspipe:{item['id']}",
         company=company,
         title=item.get("job_title") or "",
         location=with_country(item.get("location") or "", item.get("country")   # the sandbox leaves it empty
                               or ("United States" if item.get("country_code") == "US" else None)),
         url=url,
         posted_at=item.get("date_posted"),
-        source="workday" if m else "jobspipe",
+        source="workday" if found else "jobspipe",
         tier=min(2, tiers.get(company, 2)),   # your top Workday companies
         description=strip_html(item.get("description")),
         via="provider")
@@ -148,18 +148,22 @@ async def fetch(client: httpx.AsyncClient, company: dict) -> list[Job]:
     try:
         if not due(store, datetime.now(timezone.utc)):
             return []
-        cursor = store.get_state(CURSOR)
+        top = load_top(provider="jobspipe")   # Cisco: the one top company Fantastic.jobs doesn't have
+        names = [n for r in top for n in r["names"]]
+        cursor_key = f"{CURSOR}:{'|'.join(names)}"
+        cursor = store.get_state(cursor_key)
     finally:
         store.close()
-    top = load_top()
+    if not top:
+        return []
     tiers = {c["company"]: int(c["tier"]) for c in main.load_companies()}
     try:
-        items, cursor, meta = await poll(client, [n for r in top for n in r["names"]], cursor)
+        items, cursor, meta = await poll(client, names, cursor)
     except OutOfCredits:
         print("JobsPipe: out of credits (402); nothing bought. Recon asks again next poll")
         return []
     store = main.Store(url=os.environ.get("DATABASE_URL"))
-    store.set_state(CURSOR, cursor)
+    store.set_state(cursor_key, cursor)
     store.commit()
     store.close()
     jobs = {j.job_id: j for j in (to_job(i, top, tiers) for i in items)}

@@ -142,6 +142,27 @@ def big_board_facets(facets: list[dict]) -> list[dict[str, list[str]]]:
     return [applied | {long: ids[i:i + MAX_FACET_VALUES]} for i in range(0, len(ids), MAX_FACET_VALUES)]
 
 
+# A Workday job link: <tenant>.wdN.myworkdayjobs.com/[en-US/]<site>/job/<place>/<Title>_<ReqID>, or Snap's
+# wdN.myworkdaysite.com/recruiting/<tenant>/<site>/job/... A repost adds one digit ("_R1003192-1"; Microchip's
+# "_R3011-26" is the req itself);
+# reqs may hold underscores ("_JR_2827", "_R26_0000036450"); title slugs never do.
+JOB_LINK = re.compile(r"^/(?:recruiting/(?P<tenant>[^/]+)/)?(?:[a-z]{2}-[A-Z]{2}/)?(?P<site>[^/]+)/job/"
+                      r"(?:(?P<place>[^/]+)/)?(?P<slug>[^/_]*)_(?P<req>[A-Za-z0-9_-]+?)(?:-\d)?/?$")
+
+
+def link_id(url: str) -> tuple[str, re.Match] | None:
+    """A Workday job link -> (the Workday scan's own job ID "workday:<tenant>:<req>", the path match), so a
+    job from an alert email or a provider is the same job Recon's scan saves. Not a Workday job link: None."""
+    from urllib.parse import urlparse
+    u = urlparse(url or "")
+    if not WORKDAY_HOST.search(u.hostname or ""):
+        return None
+    m = JOB_LINK.match(u.path)
+    if not m or not re.search(r"\d", m["req"]):
+        return None
+    return f"workday:{(m['tenant'] or u.hostname.split('.')[0]).lower()}:{m['req']}", m
+
+
 class Blocked(httpx.RequestError):
     """Workday's "Security Check: Enable JavaScript and cookies to continue" page (an HTML 429): it
     refuses automated clients. From Dec 1 ~23:00 UTC it turned away most of Recon's Workday requests,
