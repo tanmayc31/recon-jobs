@@ -219,11 +219,17 @@ def plan(entries: list[dict], jobs: list[dict], confirmed: dict) -> dict:
     return {"cards": list(cards.values()), "counts": counts, "uncertain": uncertain, "merged": merged}
 
 
+def group_title(title: str) -> str:
+    """The dashboard's card rule (web/lib/db.ts groupTitle): lowercase, no punctuation, Roman numerals as numbers."""
+    return " ".join(ROMAN.get(w, w) for w in re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).split())
+
+
 def copies(job: dict, jobs: list[dict], taken: set[str]) -> list[str]:
-    """The job and its copies (same company and title, other locations) not already another card's."""
-    t = title_key(job["title"])
+    """The job and its copies (the same dashboard card: same company and title, other locations or a job
+    list's copy) not already another card's. Copies already Applied join too, so they show as one card."""
+    t = group_title(job["title"])
     return [j["job_id"] for j in jobs if j["job_id"] == job["job_id"] or (
-        j["company"] == job["company"] and title_key(j["title"]) == t and j["job_id"] not in taken and j["status"] != "applied")]
+        j["company"] == job["company"] and group_title(j["title"]) == t and j["job_id"] not in taken)]
 
 
 def apply(store: Store, p: dict, jobs: list[dict], now: str):

@@ -185,10 +185,16 @@ function orderBy(sql: postgres.Sql, f: Filters) {
 // joined as `a`, separate applications stay separate cards: copies marked Applied together share one
 // applied_at, but a second req of the same title applied to later (Salesforce JR355250 rejected,
 // JR368047 in consideration) must not share a card, or a stage change on one would move both.
+// The title is compared without case, punctuation or Roman numerals: "Software Engineer II - Remote" and
+// "Software Engineer 2 (Remote)" (a board posting and its job-list copy) are one card. recon/tracker.py
+// group_title is the same rule.
+const groupTitle = (sql: postgres.Sql) => sql`regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+    trim(regexp_replace(lower(j.title), '[^a-z0-9]+', ' ', 'g')),
+    '\miv\M', '4', 'g'), '\miii\M', '3', 'g'), '\mii\M', '2', 'g'), '\mi\M', '1', 'g')`;
 const groupKey = (sql: postgres.Sql, apps = false) =>
   apps
-    ? sql`j.company || chr(31) || lower(trim(j.title)) || chr(31) || COALESCE(a.applied_at, '')`
-    : sql`j.company || chr(31) || lower(trim(j.title))`;
+    ? sql`j.company || chr(31) || ${groupTitle(sql)} || chr(31) || COALESCE(a.applied_at, '')`
+    : sql`j.company || chr(31) || ${groupTitle(sql)}`;
 
 // Best bets shows at most this many jobs per company (the best by the current sort), with a link
 // to the rest; picking companies in the filter lifts it
