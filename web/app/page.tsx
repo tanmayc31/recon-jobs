@@ -413,14 +413,17 @@ function JobCard({ job, tab, filters, app, google }: {
                   ? "From a Jobright alert email"
                   : job.via === "alert"
                     ? "From a Workday job-alert email: no description to check (Workday blocks Recon), so check the requirements yourself"
-                    : job.via === "provider"
+                    : job.via === "tracker"
+                      ? "From your application tracker: Recon has no posting for it (python -m recon.tracker)"
+                      : job.via === "provider"
                       ? "From a job-data provider's copy of the company's Workday site (JobsPipe or Fantastic.jobs): Workday blocks Recon's own requests"
                       : "You added this job"
             }
             className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800 dark:bg-sky-900/50 dark:text-sky-300"
           >
             {job.via === "list" ? "from list" : job.via === "email" ? "from email"
-              : job.via === "alert" ? "from Workday alert" : job.via === "provider" ? "via provider" : "added by you"}
+              : job.via === "alert" ? "from Workday alert" : job.via === "provider" ? "via provider"
+              : job.via === "tracker" ? "from your tracker" : "added by you"}
           </span>
         )}
         {job.closed_at && <Closed at={job.closed_at} />}
@@ -498,6 +501,11 @@ function JobCard({ job, tab, filters, app, google }: {
 
       {applied && <ApplicationPanel ids={ids} app={app} />}
 
+      {applied && job.via === "tracker" && (
+        <p className="mt-2 text-xs text-zinc-500" title="python -m recon.tracker keeps these in step with your tracker">
+          From your tracker: Recon has no posting for this application
+        </p>
+      )}
       {tab === "skipped" && (
         <p className="mt-2 text-sm text-red-700 dark:text-red-400">
           {autoSkipped ? `Auto-skipped: ${job.reason}` : "Skipped by you"}
@@ -505,7 +513,7 @@ function JobCard({ job, tab, filters, app, google }: {
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {applied ? (
+        {applied ? (job.url ? (
           <a
             href={job.url}
             target="_blank"
@@ -514,7 +522,7 @@ function JobCard({ job, tab, filters, app, google }: {
           >
             View posting ↗
           </a>
-        ) : (
+        ) : null) : (
           <ApplyLink ids={ids} title={job.title} company={job.company} url={job.url} />
         )}
         {!applied && <Rate job={job} />}

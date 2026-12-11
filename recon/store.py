@@ -220,6 +220,15 @@ class Store:
             self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {kind}")
             self.db.commit()
 
+    def add_column_to(self, table: str, name: str, kind: str):
+        """A column on another table (tables made before it existed)."""
+        try:
+            self.db.execute(f"SELECT {name} FROM {table} LIMIT 0")
+        except Exception:
+            self.db.rollback()
+            self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            self.db.commit()
+
     def backfill(self):
         """Rows saved before role_type / posted_on existed: fill them in once.
         posted_on is resolved against last_seen_at, when the site's text was read."""
@@ -417,7 +426,7 @@ class Store:
             chunk = names[i:i + 500]
             for job_id, company, missed, closed_at, why in self.execute(
                     "SELECT job_id, company, COALESCE(missed_runs, 0), closed_at, closed_reason FROM jobs"
-                    f" WHERE company IN ({','.join('?' * len(chunk))})", tuple(chunk)).fetchall():
+                    f" WHERE company IN ({','.join('?' * len(chunk))}) AND source <> 'tracker'", tuple(chunk)).fetchall():
                 if job_id in listed[company]:
                     if why == "api":
                         continue

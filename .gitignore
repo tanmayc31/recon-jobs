@@ -5,3 +5,5 @@ __pycache__/
 config/referrals.csv
 data/
 config/profile.md
+config/tracker_export.json
+config/tracker_matches.csv
