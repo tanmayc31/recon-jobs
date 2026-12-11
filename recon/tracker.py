@@ -26,7 +26,7 @@ import json
 import os
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -65,9 +65,73 @@ def company_key(name: str) -> str:
     return " ".join(s.split())
 
 
+ALIASES = CONFIG / "company_aliases.csv"   # one group per line, |-separated: "General Motors|GM"
+PARENS = re.compile(r"\(([^)]*)\)")
+_groups: dict[str, str] | None = None
+
+
+def alias_groups(path: Path | None = None) -> dict[str, str]:
+    """company key -> its group's first name's key ("gm" -> "general motors")."""
+    global _groups
+    if path is None and _groups is not None:
+        return _groups
+    out = {}
+    path = path or ALIASES
+    if path.exists():
+        with open(path) as f:
+            for r in csv.DictReader(f):
+                keys = [company_key(n) for n in (r.get("names") or "").split("|") if n.strip()]
+                out |= {k: keys[0] for k in keys if k}
+    if path == ALIASES:
+        _groups = out
+    return out
+
+
+def names(company: str) -> set[str]:
+    """Every name a company goes by, as keys: the name, the name without its brackets, each name in them
+    ("Alpha (Clubhouse)" -> alpha clubhouse, alpha, clubhouse), each mapped to its alias group."""
+    raw = {company, PARENS.sub(" ", company or "")}
+    for inside in PARENS.findall(company or ""):
+        raw |= {part for part in inside.split(",")}
+    groups = alias_groups()
+    keys = {company_key(n) for n in raw} - {""}
+    out = set(keys)
+    for k in keys:   # an alias, or a name that starts with one ("Hpe Simplivity" -> HPE's group)
+        out |= {g for a, g in groups.items() if k == a or k.startswith(a + " ")}
+    return out
+
+
+def _same(a: str, b: str) -> bool:
+    return a == b or a.startswith(b + " ") or b.startswith(a + " ") or a.replace(" ", "") == b.replace(" ", "")
+
+
 def same_company(a: str, b: str) -> bool:
-    a, b = company_key(a), company_key(b)
-    return bool(a and b) and (a == b or a.startswith(b + " ") or b.startswith(a + " ") or a.replace(" ", "") == b.replace(" ", ""))
+    """The same company, by name, alias (config/company_aliases.csv) or a name in brackets."""
+    return any(_same(x, y) for x in names(a) for y in names(b))
+
+
+def buckets(company: str) -> set[str]:
+    """Index keys: the first two letters of each name without spaces ("Form Energy" and "Formenergy": "fo")."""
+    return {n.replace(" ", "")[:2] for n in names(company)}
+
+
+def company_index(jobs: list[dict]) -> dict[str, list[dict]]:
+    """Index key -> jobs: an entry only looks at jobs whose company could match."""
+    idx = {}
+    for j in jobs:
+        for k in buckets(j["company"]):
+            idx.setdefault(k, []).append(j)
+    return idx
+
+
+def candidates(company: str, idx: dict[str, list[dict]]) -> list[dict]:
+    seen, out = set(), []
+    for k in sorted(buckets(company)):
+        for j in idx.get(k, []):
+            if j["job_id"] not in seen and same_company(j["company"], company):
+                seen.add(j["job_id"])
+                out.append(j)
+    return sorted(out, key=lambda j: j["job_id"])   # the same order every run: ties go the same way
 
 
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}
@@ -95,11 +159,15 @@ def similarity(a: str, b: str) -> float:
     return score
 
 
+REAL_MS = 1_577_836_800_000   # 2020-01-01 in epoch ms: 78 entries' createdAt is a small counter (23, 56), not a time
+
+
 def day(entry: dict) -> str | None:
-    """The applied day: dateApplied, else the day the entry was created (epoch ms), else None."""
+    """The applied day: dateApplied, else the day the entry was created (a real epoch-ms time), else None
+    (undated: the dashboard asks for the day)."""
     if re.match(r"\d{4}-\d{2}-\d{2}", entry.get("dateApplied") or ""):
         return entry["dateApplied"][:10]
-    if entry.get("createdAt"):
+    if (entry.get("createdAt") or 0) >= REAL_MS:
         return datetime.fromtimestamp(entry["createdAt"] / 1000, timezone.utc).date().isoformat()
     return None
 
@@ -127,7 +195,7 @@ JOB_COLS = ["job_id", "company", "title", "url", "source_ids", "status", "posted
 
 def recon_jobs(store: Store) -> list[dict]:
     return [dict(zip(JOB_COLS, r)) for r in store.execute(
-        f"SELECT {', '.join(JOB_COLS)} FROM jobs WHERE source <> 'tracker'").fetchall()]
+        f"SELECT {', '.join(JOB_COLS)} FROM jobs WHERE source <> 'tracker' ORDER BY job_id").fetchall()]
 
 
 def job_tokens(j: dict) -> set[str]:
@@ -154,12 +222,12 @@ def match(entry: dict, jobs: list[dict], by_company: dict[str, list[dict]], idx:
         jid = confirmed[entry["id"]]
         job = next((j for j in jobs if j["job_id"] == jid), None) if jid.lower() != "none" else None
         return "confirmed", job, 1.0, None
-    for t in tokens(f"{entry['role']} {entry['id']}"):
+    for t in sorted(tokens(f"{entry['role']} {entry['id']}")):   # sorted: the same answer every run
         hits = [j for j in idx.get(t, []) if same_company(j["company"], entry["company"])]
         if hits:
-            return "req", pick(hits, entry), 1.0, None
+            return "req", pick(hits, entry), 1.0, hits   # every job carrying the req is this application
     mine = tokens(f"{entry['role']} {entry['id']}")
-    cands = [j for key, js in by_company.items() if same_company(key, entry["company"]) for j in js
+    cands = [j for j in candidates(entry["company"], by_company)
              if j["job_id"] not in reserved
              # a job with its own, different requisition ID is another job (T-Mobile REQ349848 vs REQ380194)
              and not (mine and (theirs := job_tokens(j)) and not mine & theirs)]
@@ -180,15 +248,14 @@ def pick(jobs: list[dict], entry: dict) -> dict:
     applied day, else the newest found."""
     d = day(entry) or "9999"
     return sorted(jobs, key=lambda j: (j["status"] != "applied", (j["posted_on"] or "") > d,
-                                       -(datetime.fromisoformat(j["first_seen_at"]).timestamp() if j["first_seen_at"] else 0)))[0]
+                                       -(datetime.fromisoformat(j["first_seen_at"]).timestamp() if j["first_seen_at"] else 0),
+                                       j["job_id"]))[0]
 
 
 def plan(entries: list[dict], jobs: list[dict], confirmed: dict) -> dict:
     """Which card each entry becomes. Returns {'cards': [...], 'counts': {...}, 'uncertain': [...], 'merged': [...]}.
     A card: {'job_id', 'entries' (newest first), 'how', 'tracker_only'}."""
-    by_company = {}
-    for j in jobs:
-        by_company.setdefault(j["company"], []).append(j)
+    by_company = company_index(jobs)
     idx = req_index(jobs)
     cards, counts, uncertain = {}, {"req": 0, "title": 0, "confirmed": 0, "tracker-only": 0}, []
     # requisition IDs and your confirmations first: they reserve their jobs; then titles, oldest first
@@ -205,8 +272,11 @@ def plan(entries: list[dict], jobs: list[dict], confirmed: dict) -> dict:
             uncertain.append({"entry": e, "job": cand, "score": round(score, 2)})
         if job:
             counts[how] += 1
-            cards.setdefault(job["job_id"], {"job_id": job["job_id"], "job": job, "entries": [], "how": how, "tracker_only": False})
+            cards.setdefault(job["job_id"], {"job_id": job["job_id"], "job": job, "entries": [], "how": how,
+                                             "tracker_only": False, "also": set()})
             cards[job["job_id"]]["entries"].append(e)
+            if how == "req":   # the same posting under another name (HPE 1218395 also as "Hpe Simplivity")
+                cards[job["job_id"]]["also"] |= {j["job_id"] for j in cand or []}
         else:
             counts["tracker-only"] += 1
             jid = f"tracker:{e['id']}"
@@ -224,20 +294,41 @@ def group_title(title: str) -> str:
     return " ".join(ROMAN.get(w, w) for w in re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).split())
 
 
-def copies(job: dict, jobs: list[dict], taken: set[str]) -> list[str]:
+def card_key(job: dict) -> tuple[str, str]:
+    """The dashboard's card (web/lib/db.ts groupKey): company and title without case, spaces or punctuation."""
+    return re.sub(r"[^a-z0-9]+", "", (job["company"] or "").lower()), group_title(job["title"])
+
+
+MAX_COPIES = 5   # more same-title postings than this: a generic title ("Software Development Engineer" at
+#                  Amazon: 16 different teams), not copies of one job
+
+
+def copies(job: dict, same: list[dict], taken: set[str]) -> list[str]:
     """The job and its copies (the same dashboard card: same company and title, other locations or a job
-    list's copy) not already another card's. Copies already Applied join too, so they show as one card."""
+    list's copy) not already another card's. Copies already Applied join too, so they show as one card.
+    same: the jobs of the job's company and its other names."""
     t = group_title(job["title"])
-    return [j["job_id"] for j in jobs if j["job_id"] == job["job_id"] or (
-        j["company"] == job["company"] and group_title(j["title"]) == t and j["job_id"] not in taken)]
+    found = [j["job_id"] for j in same if j["job_id"] != job["job_id"] and group_title(j["title"]) == t
+             and j["job_id"] not in taken]
+    return [job["job_id"]] + (found if len(found) <= MAX_COPIES else [])
 
 
-def apply(store: Store, p: dict, jobs: list[dict], now: str):
+def chunks(items: list, n: int = 500):
+    for i in range(0, len(items), n):
+        yield items[i:i + n]
+
+
+def apply(store: Store, p: dict, jobs: list[dict], now: str) -> list[str]:
     """Write the plan: real jobs Applied with the tracker's date and stage (copies too), tracker-only
-    cards for the rest, and stale tracker-only cards removed."""
+    cards for the rest, stale tracker-only cards removed. Batched: a few round trips in all, not a few
+    per card (Supabase is ~100 ms away: per-card writes took two minutes)."""
     store.add_column_to("applications", "tracker_id", "TEXT")
-    taken = {c["job_id"] for c in p["cards"]}
-    keep_tracker_rows = set()
+    store.add_column_to("applications", "prev_status", "TEXT")   # the job's status before the import marked it Applied
+    taken = {c["job_id"] for c in p["cards"]} | {i for c in p["cards"] for i in c.get("also", ())}
+    idx = company_index(jobs)
+    status_of = {j["job_id"]: j["status"] for j in jobs}
+    by_id = {j["job_id"]: j for j in jobs}
+    tracker_rows, statuses, apps, unsure = [], [], [], []
     for c in p["cards"]:
         e = c["entries"][0]   # the most recently updated entry decides the stage
         days = [d for d in (day(x) for x in c["entries"]) if d]
@@ -247,49 +338,89 @@ def apply(store: Store, p: dict, jobs: list[dict], now: str):
                     if e.get("updatedAt") else applied_at or now)
         tracker_ids = ",".join(x["id"] for x in c["entries"])
         if c["tracker_only"]:
-            keep_tracker_rows.add(c["job_id"])
             ids = [c["job_id"]]
-            store.execute(
-                "INSERT INTO jobs (job_id, company, title, location, url, source, tier, decision, status, via,"
-                " first_seen_at, last_seen_at, posted_on) VALUES (?, ?, ?, ?, '', 'tracker', 3, 'match', 'applied', 'tracker', ?, ?, ?)"
-                " ON CONFLICT (job_id) DO UPDATE SET company = EXCLUDED.company, title = EXCLUDED.title,"
-                " location = EXCLUDED.location, status = 'applied'",
-                (c["job_id"], e["company"], e["role"], e["location"] or "", applied_at or now, now, day(e)))
+            tracker_rows.append((c["job_id"], e["company"], e["role"], e["location"] or "", applied_at or now, now, day(e)))
         else:
-            ids = copies(c["job"], jobs, taken - {c["job_id"]})
-            store.executemany("UPDATE jobs SET status = 'applied' WHERE job_id = ?", [(i,) for i in ids])
-        for jid in ids:
-            store.execute(
-                "INSERT INTO applications (job_id, stage, applied_at, stage_at, tracker_id) VALUES (?, ?, ?, ?, ?)"
-                " ON CONFLICT (job_id) DO UPDATE SET stage = EXCLUDED.stage, applied_at = EXCLUDED.applied_at,"
-                " stage_at = EXCLUDED.stage_at, tracker_id = EXCLUDED.tracker_id",
-                (jid, stage, applied_at, stage_at, tracker_ids))
-            if e["status"] == "unsure":
-                store.execute("UPDATE applications SET notes = CASE WHEN notes IS NULL OR notes = '' THEN ?"
-                              " WHEN notes LIKE ? THEN notes ELSE notes || char(10) || ? END WHERE job_id = ?"
-                              .replace("char(10)", "'\n'"), (UNSURE_NOTE, f"%{UNSURE_NOTE}%", UNSURE_NOTE, jid))
-            timeline(store, jid, applied_at, stage, stage_at)
+            if c["how"] == "req":   # the req's own jobs only: same-title postings are other jobs (Amazon's 16 SDEs)
+                ids = [c["job_id"]] + sorted(c["also"] - {c["job_id"]})
+            else:
+                ids = copies(c["job"], candidates(c["job"]["company"], idx), taken - {c["job_id"]})
+            # only jobs the dashboard shows as this same card ride along: a job list's row for the same req
+            # under another title or name ("Hpe Simplivity | Cloud Engineer", Act's and Bjak's boards) would be a
+            # second card, and "Rocket Lab Corporation" is not Rocket Companies
+            card = card_key(c["job"])
+            ids = [i for i in ids if i == c["job_id"] or card_key(by_id[i]) == card]
+            statuses += [(i,) for i in ids]
+        apps += [(i, stage, applied_at, stage_at, tracker_ids, None if status_of.get(i, "applied") == "applied"
+                  else status_of[i]) for i in ids]
+        if e["status"] == "unsure":
+            unsure += ids
+    store.executemany(
+        "INSERT INTO jobs (job_id, company, title, location, url, source, tier, decision, status, via,"
+        " first_seen_at, last_seen_at, posted_on) VALUES (?, ?, ?, ?, '', 'tracker', 3, 'match', 'applied', 'tracker', ?, ?, ?)"
+        " ON CONFLICT (job_id) DO UPDATE SET company = EXCLUDED.company, title = EXCLUDED.title,"
+        " location = EXCLUDED.location, status = 'applied'", tracker_rows)
+    store.executemany("UPDATE jobs SET status = 'applied' WHERE job_id = ?", statuses)
+    store.executemany(
+        "INSERT INTO applications (job_id, stage, applied_at, stage_at, tracker_id, prev_status) VALUES (?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT (job_id) DO UPDATE SET stage = EXCLUDED.stage, applied_at = EXCLUDED.applied_at,"
+        " stage_at = EXCLUDED.stage_at, tracker_id = EXCLUDED.tracker_id,"
+        " prev_status = COALESCE(applications.prev_status, EXCLUDED.prev_status)", apps)
+    store.executemany("UPDATE applications SET notes = CASE WHEN notes IS NULL OR notes = '' THEN ?"
+                      " WHEN notes LIKE ? THEN notes ELSE notes || '\n' || ? END WHERE job_id = ?",
+                      [(UNSURE_NOTE, f"%{UNSURE_NOTE}%", UNSURE_NOTE, i) for i in unsure])
+    timelines(store, apps)
+    synced = {a[0] for a in apps}
+    card_ids = {a[4] for a in apps}
+    # matched on an earlier run, not now. The import made it Applied (prev_status kept, or it rode along as a
+    # copy of a card that's still here): back where it was. Else it was yours already: stays, untracked
+    undo, untrack = [], []
+    for jid, prev, tid in store.execute("SELECT job_id, prev_status, tracker_id FROM applications"
+                                        " WHERE tracker_id IS NOT NULL").fetchall():
+        if jid in synced:
+            continue
+        if prev or tid in card_ids:
+            undo.append((jid, prev))
+        else:
+            untrack.append((jid,))
+    store.executemany("UPDATE applications SET tracker_id = NULL WHERE job_id = ?", untrack)
+    restore = [(prev or ("backlog" if not fresh_job(store, jid) else "new"), jid) for jid, prev in undo]
+    store.executemany("UPDATE jobs SET status = ? WHERE job_id = ? AND source <> 'tracker'", restore)
+    for table in ("application_events", "applications"):
+        store.executemany(f"DELETE FROM {table} WHERE job_id = ?", [(j,) for j, _ in undo if not j.startswith("tracker:")])
+    p["undone"] = [j for j, _ in undo]
     # tracker-only cards whose entry now matches a Recon job, or left the tracker: gone
-    stale = [r[0] for r in store.execute("SELECT job_id FROM jobs WHERE source = 'tracker'").fetchall()
-             if r[0] not in keep_tracker_rows]
-    for jid in stale:
-        store.execute("DELETE FROM application_events WHERE job_id = ?", (jid,))
-        store.execute("DELETE FROM applications WHERE job_id = ?", (jid,))
-        store.execute("DELETE FROM jobs WHERE job_id = ?", (jid,))
+    stale = [r[0] for r in store.execute("SELECT job_id FROM jobs WHERE source = 'tracker'").fetchall() if r[0] not in synced]
+    for table in ("application_events", "applications", "jobs"):
+        store.executemany(f"DELETE FROM {table} WHERE job_id = ?", [(j,) for j in stale])
     return stale
 
 
-def timeline(store: Store, jid: str, applied_at: str | None, stage: str, stage_at: str):
+def fresh_job(store: Store, jid: str) -> bool:
+    """Found in the last 3 days: New rather than Backlog when put back."""
+    row = store.execute("SELECT first_seen_at FROM jobs WHERE job_id = ?", (jid,)).fetchone()
+    return bool(row and row[0] and datetime.fromisoformat(row[0]) > datetime.now(timezone.utc) - timedelta(days=3))
+
+
+def timelines(store: Store, apps: list[tuple]):
     """An 'applied' event on the applied day, and one for the current stage if it's further along."""
-    have = {s for (s,) in store.execute("SELECT stage FROM application_events WHERE job_id = ?", (jid,)).fetchall()}
-    if "applied" not in have and applied_at:
-        store.execute("INSERT INTO application_events (id, job_id, stage, at) VALUES (?, ?, 'applied', ?)",
-                      (uuid.uuid4().hex, jid, applied_at))
-    elif applied_at:
-        store.execute("UPDATE application_events SET at = ? WHERE job_id = ? AND stage = 'applied'", (applied_at, jid))
-    if stage != "applied" and stage not in have:
-        store.execute("INSERT INTO application_events (id, job_id, stage, at) VALUES (?, ?, ?, ?)",
-                      (uuid.uuid4().hex, jid, stage, stage_at))
+    have = {}
+    ids = [a[0] for a in apps]
+    for chunk in chunks(ids):
+        for jid, stage in store.execute(f"SELECT job_id, stage FROM application_events WHERE job_id IN"
+                                        f" ({','.join('?' * len(chunk))})", tuple(chunk)).fetchall():
+            have.setdefault(jid, set()).add(stage)
+    inserts, moves = [], []
+    for jid, stage, applied_at, stage_at, *_ in apps:
+        got = have.get(jid, set())
+        if applied_at and "applied" not in got:
+            inserts.append((uuid.uuid4().hex, jid, "applied", applied_at))
+        elif applied_at:
+            moves.append((applied_at, jid))
+        if stage != "applied" and stage not in got:
+            inserts.append((uuid.uuid4().hex, jid, stage, stage_at))
+    store.executemany("INSERT INTO application_events (id, job_id, stage, at) VALUES (?, ?, ?, ?)", inserts)
+    store.executemany("UPDATE application_events SET at = ? WHERE job_id = ? AND stage = 'applied'", moves)
 
 
 def recon_only(store: Store, p: dict) -> list[tuple]:
@@ -299,7 +430,7 @@ def recon_only(store: Store, p: dict) -> list[tuple]:
         if not c["tracker_only"]:
             synced |= {c["job_id"]}
     tracked = {r[0] for r in store.execute("SELECT job_id FROM applications WHERE tracker_id IS NOT NULL").fetchall()} \
-        if "tracker_id" in columns(store, "applications") else set()
+        if "tracker_id" in columns(store, "applications") else set()   # this run's matches (stale links cleared)
     rows = store.execute(
         "SELECT j.job_id, j.company, j.title, a.applied_at, j.url FROM jobs j LEFT JOIN applications a ON a.job_id = j.job_id"
         " WHERE j.status = 'applied' AND j.source <> 'tracker'").fetchall()
@@ -338,6 +469,9 @@ def main(path: Path, dry_run: bool):
         store.commit()
         if stale:
             print(f"Removed {len(stale)} tracker-only cards (now matched to a Recon job, or no longer in the tracker)")
+        if p.get("undone"):
+            print(f"Put back {len(p['undone'])} jobs an earlier import had marked Applied but no entry matches now:"
+                  f" {', '.join(sorted(p['undone']))}")
     only = recon_only(store, p)
     print(f"Recon applications not in the tracker ({len(only)}): add them there")
     for company, title, d, url in only:

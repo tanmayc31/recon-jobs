@@ -135,3 +135,69 @@ def test_tracker_only_cards_are_never_closed_by_a_scan(tmp_path):
     for _ in range(3):
         s.track_listings({"Salesforce": {"workday:salesforce:JR1"}})
     assert s.execute("SELECT closed_at FROM jobs WHERE job_id = 'tracker:x'").fetchone()[0] is None
+
+
+def test_company_aliases_and_bracketed_names_match_also_by_requisition_id():
+    # config/company_aliases.csv and names in brackets ("Alpha (Clubhouse)")
+    for a, b in [("Bjak (ActAI)", "Act"), ("Audible", "Amazon"), ("Audible", "Audible"), ("Everpure", "Pure Storage"),
+                 ("Intercontinental Exchange (NYSE)", "ICE"), ("NYSE (Intercontinental Exchange)", "ICE"),
+                 ("OnePay", "ONE Finance"), ("SpaceXSI (xAI)", "xAI"), ("Alpha (Clubhouse)", "Clubhouse"),
+                 ("GM", "General Motors"), ("HPE", "Hewlett Packard Enterprise"), ("Amazon Web Services", "Amazon")]:
+        assert tracker.same_company(a, b), (a, b)
+    assert not tracker.same_company("GM", "GMI Group") and not tracker.same_company("Act", "Activision")
+    jobs = [{"job_id": "amazon:x1", "company": "Amazon", "title": "Software Development Engineer - Data", "status": "applied",
+             "url": "https://www.amazon.jobs/en/jobs/10611635/software-development-engineer-data", "source_ids": None,
+             "posted_on": None, "first_seen_at": "2026-11-20T00:00:00+00:00", "source": "amazon"},
+            {"job_id": "icims:careers-ice.icims.com:13416", "company": "ICE", "title": "Full Stack Software Engineer",
+             "status": "applied", "url": "https://careers-ice.icims.com/jobs/13416/full-stack-software-engineer/job",
+             "source_ids": None, "posted_on": None, "first_seen_at": "2026-11-20T00:00:00+00:00", "source": "icims"}]
+    p = tracker.plan([entry("audible-sde-data", "Audible", "Software Development Engineer, Data (10611635)"),
+                      entry("ice-fullstack", "Intercontinental Exchange (NYSE)", "Full Stack Software Engineer (2026-13416)")],
+                     jobs, {})
+    assert p["counts"]["req"] == 2 and {c["job_id"] for c in p["cards"]} == {"amazon:x1", "icims:careers-ice.icims.com:13416"}
+
+
+def test_a_requisition_match_takes_only_its_job_and_earlier_wrong_copies_are_put_back(tmp_path, monkeypatch):
+    # Audible 10539152 is one Amazon posting; 7 other Amazon "Software Development Engineer" postings are other jobs
+    amazon = [job(f"amazon:{i}", "Amazon", "Software Development Engineer", f"https://www.amazon.jobs/en/jobs/1053915{i}/sde")
+              for i in range(2, 10)]
+    entries = [entry("audible-10539152", "Audible", "Software Development Engineer (10539152)")]
+    f = setup(tmp_path, entries, amazon, monkeypatch)
+    s = Store(tmp_path / "t.db")   # what an earlier import left: every same-title posting marked Applied
+    s.execute("UPDATE jobs SET status = 'applied'")
+    s.add_column_to("applications", "tracker_id", "TEXT")
+    s.executemany("INSERT INTO applications (job_id, stage, applied_at, tracker_id) VALUES (?, 'applied', ?, ?)",
+                  [(f"amazon:{i}", "1970-01-01T12:00:00+00:00", "audible-10539152") for i in range(2, 10)])
+    s.commit()
+    s.close()
+    tracker.main(f, dry_run=False)
+    a = applied(tmp_path)
+    assert list(a) == ["amazon:2"]                                   # the req's own job only
+    rest = Store(tmp_path / "t.db").execute("SELECT DISTINCT status FROM jobs WHERE job_id <> 'amazon:2'").fetchall()
+    assert rest == [("new",)]   # back in their tab (found minutes ago: New; older ones go to Backlog)
+
+
+def test_a_counter_in_created_at_is_not_a_date():
+    # 78 entries' createdAt is a small counter (23, 56): the application is undated, never 1970
+    assert tracker.day({"dateApplied": "", "createdAt": 56}) is None
+    assert tracker.day({"dateApplied": "", "createdAt": 1795910400000}) == "2026-11-29"   # midnight UTC, the day made
+    assert tracker.day({"dateApplied": "2026-11-12", "createdAt": 23}) == "2026-11-12"
+
+
+def test_company_variants_land_in_the_same_index_bucket():
+    jobs = [{"job_id": "ashby:formenergy:1", "company": "Formenergy", "title": "Software Engineer II, Test Platforms"},
+            {"job_id": "list:hpe", "company": "Hpe Simplivity", "title": "Cloud Engineer"}]
+    idx = tracker.company_index(jobs)
+    assert [j["job_id"] for j in tracker.candidates("Form Energy", idx)] == ["ashby:formenergy:1"]
+    assert [j["job_id"] for j in tracker.candidates("HPE", idx)] == ["list:hpe"]
+
+
+def test_only_the_same_dashboard_card_rides_along(tmp_path, monkeypatch):
+    # "Rocket" matches Rocket Companies' job by title; Rocket Lab's same-titled job is another company
+    jobs = [job("workday:quickenloans:R-083975", "Rocket Companies", "Software Engineer I"),
+            job("workday:quickenloans:R-083976", "Rocket Companies", "Software Engineer I"),   # a copy: same card
+            job("greenhouse:rocketlab:1", "Rocket Lab Corporation", "Software Engineer I")]
+    f = setup(tmp_path, [entry("rocket-swe1-servicing", "Rocket", "Software Engineer I (Servicing Technology)")], jobs,
+              monkeypatch, confirmed="rocket-swe1-servicing,workday:quickenloans:R-083975\n")
+    tracker.main(f, dry_run=False)
+    assert sorted(applied(tmp_path)) == ["workday:quickenloans:R-083975", "workday:quickenloans:R-083976"]

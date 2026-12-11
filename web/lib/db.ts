@@ -191,10 +191,12 @@ function orderBy(sql: postgres.Sql, f: Filters) {
 const groupTitle = (sql: postgres.Sql) => sql`regexp_replace(regexp_replace(regexp_replace(regexp_replace(
     trim(regexp_replace(lower(j.title), '[^a-z0-9]+', ' ', 'g')),
     '\miv\M', '4', 'g'), '\miii\M', '3', 'g'), '\mii\M', '2', 'g'), '\mi\M', '1', 'g')`;
+// ...and the company without case, spaces or punctuation: "Formenergy" (a job list) and "Form Energy" (its board)
+const groupCompany = (sql: postgres.Sql) => sql`regexp_replace(lower(j.company), '[^a-z0-9]+', '', 'g')`;
 const groupKey = (sql: postgres.Sql, apps = false) =>
   apps
-    ? sql`j.company || chr(31) || ${groupTitle(sql)} || chr(31) || COALESCE(a.applied_at, '')`
-    : sql`j.company || chr(31) || ${groupTitle(sql)}`;
+    ? sql`${groupCompany(sql)} || chr(31) || ${groupTitle(sql)} || chr(31) || COALESCE(a.applied_at, '')`
+    : sql`${groupCompany(sql)} || chr(31) || ${groupTitle(sql)}`;
 
 // Best bets shows at most this many jobs per company (the best by the current sort), with a link
 // to the rest; picking companies in the filter lifts it
