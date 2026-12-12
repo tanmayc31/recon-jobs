@@ -13,6 +13,7 @@ import { StatusButton } from "./status-button";
 import { ago, day, posted, updated } from "@/lib/dates";
 import {
   type Application,
+  MAX_COPIES,
   PER_COMPANY,
   STAGES,
   STAGE_LABELS,
@@ -350,7 +351,11 @@ function JobCard({ job, tab, filters, app, google }: {
   const moves = MOVES.filter(([s]) => s !== tab && !(s === "new" && (autoSkipped || tab === "backlog" || tab === "best")));
   // Applied cards: the application first (date, stage, timeline, details); the rest behind "⋯"
   const applied = job.status === "applied";
-  const ids = job.ids?.length ? job.ids : [job.job_id];
+  const copies = job.ids?.length ? job.ids : [job.job_id];
+  // what Applied / Skip / Later / the application details act on: every copy, or only this posting when the
+  // title is generic (more than MAX_COPIES postings share it)
+  const generic = copies.length > MAX_COPIES;
+  const ids = generic ? [job.job_id] : copies;
   // behind "⋯" on every card: Gone? and the moves (Applied cards: the rating too)
   const more = (
     <>
@@ -499,6 +504,11 @@ function JobCard({ job, tab, filters, app, google }: {
         </Link>
       )}
 
+      {generic && (
+        <p className="mt-2 text-xs text-zinc-500">
+          {copies.length} postings share this title. Applied, Skip and Later mark only the one this card opens.
+        </p>
+      )}
       {applied && <ApplicationPanel ids={ids} app={app} />}
 
       {applied && job.via === "tracker" && (

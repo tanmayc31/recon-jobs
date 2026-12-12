@@ -202,6 +202,11 @@ const groupKey = (sql: postgres.Sql, apps = false) =>
 // to the rest; picking companies in the filter lifts it
 export const PER_COMPANY = 3;
 
+// A card with more same-title postings than this is a generic title shared by different jobs (Microsoft
+// "Software Engineer II", Amazon "Software Development Engineer"), not one job in several places: Applied,
+// Skip and Later mark only the posting you opened. recon/tracker.py MAX_COPIES is the same rule.
+export const MAX_COPIES = 5;
+
 /** The tab's jobs after filters (the first `limit`), how many match in all, and how many of those
  *  the per-company limit hides. Copies of a job (same company + title) are one row: the first by
  *  the sort, with every copy's id and location. */
